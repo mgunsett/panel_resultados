@@ -207,6 +207,9 @@ function SyncReport({ report }) {
               <Text>Próximo: {c.next || 'sin partido programado'}</Text>
               <Text>Estadísticas: {c.stats}</Text>
               {c.season && <Text>Temporada: {c.season}</Text>}
+              {c.seasonAdjusted?.length > 0 && (
+                <Text color="brand.amber">Completado con el historial: {c.seasonAdjusted.join(', ')}</Text>
+              )}
               <Text>{c.writes.length ? `${c.writes.length} documento(s) ${report.dryRun ? 'para escribir' : 'escritos'}` : 'Sin cambios'}</Text>
               {c.skippedLocked.length > 0 && <Text color="brand.amber">Bloqueados: {c.skippedLocked.join(', ')}</Text>}
             </Box>

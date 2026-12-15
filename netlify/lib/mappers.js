@@ -193,9 +193,9 @@ export function currentSeason(now = new Date().toISOString()) {
 }
 
 // Versión de los campos de stats/season. Al sumar campos nuevos (v2:
-// faltas) se sube, y la próxima sincronización vuelve a pedir los
+// faltas; v3: corrección con el historial) se sube, y la próxima sincronización vuelve a pedir los
 // totales de todos aunque se hayan actualizado hace menos de un día.
-export const SEASON_SCHEMA = 2
+export const SEASON_SCHEMA = 3
 
 const SEASON_POSITIONS = { Goalkeeper: 'ARQ', Defender: 'DEF', Midfielder: 'MED', Attacker: 'DEL' }
 
@@ -327,4 +327,156 @@ export function historyEntryFromStats(stats, fx) {
 export function historyEntryWithoutData(fx, club, now = new Date().toISOString()) {
   const base = playerStatsFromFixture(fx, [], club, -1, now)
   return { ...historyEntryFromStats(base, fx), jugo: null, sinDatos: true }
+}
+
+// ─── TOTALES DE TEMPORADA + HISTORIAL ────────────────────────────
+// Los totales de `/players?id=X&season=Y` (los que dan stats/season)
+// los recalcula API-Football por su cuenta y a veces quedan atrasados
+// respecto de los partidos: pasó con las finales de diciembre de 2026,
+// que estaban en `/fixtures/players` (y por eso en el historial) pero
+// no en los totales, y la temporada mostraba 41 partidos en vez de 43.
+//
+// Esta función compara, por competición, los totales de la API con el
+// historial (stats/history_{año}) y sólo corrige cuando el historial
+// tiene MÁS partidos jugados. Es conservadora a propósito:
+//   - Sólo toca la competición del club actual (el historial se arma
+//     con los partidos del club, no tiene selección ni clubes previos).
+//   - Si ese nombre de competición aparece más de una vez en la API
+//     (dos clubes en la misma liga), no la toca: sería ambiguo.
+//   - Los minutos del historial tienen que ser >= los de la API: si no,
+//     el historial no es un superconjunto de lo que contó la API.
+//   - Cada número queda en el mayor de los dos (un partido sin dato en
+//     el historial nunca baja un total de la API).
+//   - No agrega competiciones que la API no tenga (amistosos, etc.).
+// Cuando la API se pone al día, sus totales vuelven a ganar solos.
+//
+// Devuelve la respuesta de la API con las competiciones corregidas
+// (para pasarla a seasonStatsFromPlayer) y la lista de ajustes.
+
+function historyPlayed(history, season) {
+  return Object.values(history?.partidos || {}).filter((m) => m
+    && m.jugo === true
+    && (num(m.minutos) || 0) > 0
+    && (m.temporada === undefined || m.temporada === null || num(m.temporada) === season))
+}
+
+// Suma un campo del historial; null si ningún partido lo trae.
+function sumHistory(matches, field) {
+  return sumField(matches, (m) => m[field])
+}
+
+// El mayor de dos totales, ignorando los que faltan.
+function maxOf(a, b) {
+  const x = num(a)
+  const y = num(b)
+  if (x === null) return y
+  if (y === null) return x
+  return Math.max(x, y)
+}
+
+export function reconcileSeasonWithHistory(playerResponse, history, club, season) {
+  const all = playerResponse?.[0]?.statistics
+  const played = historyPlayed(history, season)
+  if (!Array.isArray(all) || !all.length || !played.length || !club?.apiTeamId) {
+    return { response: playerResponse, ajustes: [] }
+  }
+
+  const byCompetition = new Map()
+  played.forEach((m) => {
+    const key = m.competicion || ''
+    if (!byCompetition.has(key)) byCompetition.set(key, [])
+    byCompetition.get(key).push(m)
+  })
+
+  const ajustes = []
+  const statistics = all.map((s) => {
+    const name = s?.league?.name || ''
+    if (s?.team?.id !== club.apiTeamId) return s
+    if (s?.league?.season && s.league.season !== season) return s
+    const matches = byCompetition.get(name)
+    if (!matches) return s
+    const sameName = all.filter((o) => (o?.league?.name || '') === name
+      && (!o?.league?.season || o.league.season === season))
+    if (sameName.length !== 1) return s
+
+    const apiGames = num(s.games?.appearences) || 0
+    const apiMinutes = num(s.games?.minutes) || 0
+    const histMinutes = sumHistory(matches, 'minutos') || 0
+    if (matches.length <= apiGames || histMinutes < apiMinutes) return s
+
+    ajustes.push({
+      nombre: name,
+      partidosApi: apiGames,
+      partidosHistorial: matches.length,
+      minutosApi: apiMinutes,
+      minutosHistorial: histMinutes,
+    })
+
+    // Precisión de pases: en el historial `pasesOk` es la cantidad de
+    // pases correctos; en los totales la API usa un porcentaje.
+    const withOk = matches.filter((m) => num(m.pasesOk) !== null && num(m.pases))
+    const okSum = withOk.reduce((a, m) => a + num(m.pasesOk), 0)
+    const okTotal = withOk.reduce((a, m) => a + num(m.pases), 0)
+    const histRating = weighted(matches, (m) => m.rating, (m) => m.minutos)
+
+    return {
+      ...s,
+      games: {
+        ...s.games,
+        appearences: matches.length,
+        lineups: maxOf(s.games?.lineups, matches.filter((m) => String(m.titular) === '1').length),
+        minutes: histMinutes,
+        rating: histRating ?? s.games?.rating ?? null,
+      },
+      goals: {
+        ...s.goals,
+        total: maxOf(s.goals?.total, sumHistory(matches, 'goles')),
+        assists: maxOf(s.goals?.assists, sumHistory(matches, 'asistencias')),
+        conceded: maxOf(s.goals?.conceded, sumHistory(matches, 'golesRec')),
+        saves: maxOf(s.goals?.saves, sumHistory(matches, 'atajadas')),
+      },
+      shots: {
+        ...s.shots,
+        total: maxOf(s.shots?.total, sumHistory(matches, 'tiros')),
+        on: maxOf(s.shots?.on, sumHistory(matches, 'tirosArco')),
+      },
+      passes: {
+        ...s.passes,
+        total: maxOf(s.passes?.total, sumHistory(matches, 'pases')),
+        key: maxOf(s.passes?.key, sumHistory(matches, 'pasesClave')),
+        accuracy: okTotal ? Math.round((okSum / okTotal) * 100) : s.passes?.accuracy ?? null,
+      },
+      tackles: {
+        ...s.tackles,
+        total: maxOf(s.tackles?.total, sumHistory(matches, 'quites')),
+        interceptions: maxOf(s.tackles?.interceptions, sumHistory(matches, 'intercepciones')),
+      },
+      duels: {
+        ...s.duels,
+        total: maxOf(s.duels?.total, sumHistory(matches, 'duelos')),
+        won: maxOf(s.duels?.won, sumHistory(matches, 'duelosG')),
+      },
+      dribbles: {
+        ...s.dribbles,
+        success: maxOf(s.dribbles?.success, sumHistory(matches, 'regates')),
+        attempts: maxOf(s.dribbles?.attempts, sumHistory(matches, 'regatesInt')),
+      },
+      fouls: {
+        ...s.fouls,
+        drawn: maxOf(s.fouls?.drawn, sumHistory(matches, 'faltasR')),
+        committed: maxOf(s.fouls?.committed, sumHistory(matches, 'faltasC')),
+      },
+      cards: {
+        ...s.cards,
+        yellow: maxOf(s.cards?.yellow, sumHistory(matches, 'amarillas')),
+        // El historial guarda las rojas de cada partido; las de doble
+        // amarilla la API las separa en `yellowred`, así que se restan
+        // para no contarlas dos veces.
+        red: maxOf(s.cards?.red, (sumHistory(matches, 'rojas') ?? 0) - (num(s.cards?.yellowred) || 0)),
+      },
+    }
+  })
+
+  if (!ajustes.length) return { response: playerResponse, ajustes }
+  return { response: [{ ...playerResponse[0], statistics }], ajustes }
 }
