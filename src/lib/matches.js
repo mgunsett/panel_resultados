@@ -1,6 +1,7 @@
 import { getDoc } from 'firebase/firestore'
 import { uploadBytes, getDownloadURL } from 'firebase/storage'
 import { playerMatchDoc, playerShieldRef, MATCH_SLOTS } from './firebase'
+import { toWebp } from './newPlayer'
 
 // ─── NÚCLEO COMPARTIDO DE PARTIDOS ───────────────────────────────
 // Lo usan por igual la edición individual (usePlayerMatches) y la
@@ -18,14 +19,15 @@ const COMPARED_FIELDS = [
   'match_date', 'stadium', 'competition', 'home_shield', 'away_shield',
 ]
 
-function fileExtension(file) {
-  const parts = file.name.split('.')
-  return parts.length > 1 ? parts.pop().toLowerCase() : 'png'
-}
-
+// Un escudo se muestra a 40-80 px: lo achicamos a 256 px y lo pasamos
+// a WebP antes de subirlo (un PNG de 2 MB queda en ~10-20 KB). Como el
+// nombre es siempre {equipo}.webp, volver a subir el escudo del mismo
+// equipo pisa el archivo anterior en vez de sumar uno nuevo.
 export async function uploadShield(slug, file, teamName) {
-  const shieldRef = playerShieldRef(slug, teamName, fileExtension(file))
-  await uploadBytes(shieldRef, file)
+  const blob = await toWebp(file, 256)
+  const ext = blob.type === 'image/svg+xml' ? 'svg' : 'webp'
+  const shieldRef = playerShieldRef(slug, teamName, ext)
+  await uploadBytes(shieldRef, blob, { contentType: blob.type || 'image/webp' })
   return getDownloadURL(shieldRef)
 }
 
