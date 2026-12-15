@@ -2,7 +2,7 @@ import {
   clubTimezone, pickLastFinished, pickNext, fixtureToMatchPayload,
   matchContentChanged, playerStatsFromFixture,
   currentSeason, seasonStatsFromPlayer, seasonContentChanged, SEASON_SCHEMA,
-  fixtureSeason, historyDocId, historyEntryFromStats,
+  fixtureSeason, historyDocId, historyEntryFromStats, reconcileSeasonWithHistory,
 } from './mappers.js'
 
 // ─── SINCRONIZACIÓN CON API-FOOTBALL ─────────────────────────────
@@ -45,6 +45,18 @@ async function mapLimit(items, limit, fn) {
 async function readDoc(db, path) {
   const snap = await db.doc(path).get()
   return snap.exists ? snap.data() : null
+}
+
+// Historial de la temporada (stats/history_{año}) con los partidos que
+// esta misma pasada está por escribir, que todavía no están en Firestore.
+async function seasonHistory(db, player, season, writes) {
+  const path = `players/${player.slug}/stats/${historyDocId(season)}`
+  const stored = await readDoc(db, path)
+  const partidos = { ...(stored?.partidos || {}) }
+  writes
+    .filter((w) => w.path === path)
+    .forEach((w) => Object.assign(partidos, w.data?.partidos || {}))
+  return { ...stored, partidos }
 }
 
 async function syncClub({ db, api, club, clubPlayers, dryRun, now }) {
@@ -151,7 +163,18 @@ async function syncClub({ db, api, club, clubPlayers, dryRun, now }) {
       if (!newMatch && !stale) continue
 
       const response = await api.get('/players', { id: player.apiPlayerId, season })
-      const totals = seasonStatsFromPlayer(response, season, now)
+      // Los totales de la API a veces quedan atrás de los partidos (pasó
+      // con las finales): se completan con el historial del jugador.
+      const history = await seasonHistory(db, player, season, writes)
+      const { response: reconciled, ajustes } = reconcileSeasonWithHistory(response, history, club, season)
+      const totals = seasonStatsFromPlayer(reconciled, season, now)
+      if (totals) totals.ajustadoConHistorial = ajustes.length ? ajustes : null
+      if (ajustes.length) {
+        report.seasonAdjusted = report.seasonAdjusted || []
+        ajustes.forEach((a) => report.seasonAdjusted.push(
+          `${player.slug}: ${a.nombre} ${a.partidosApi} → ${a.partidosHistorial} partidos`,
+        ))
+      }
       // Sin partidos en la temporada (pretemporada): dejamos los totales
       // anteriores en vez de borrarlos.
       if (!totals) { notYet.push(player.slug); continue }
