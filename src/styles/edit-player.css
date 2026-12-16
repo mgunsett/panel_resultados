@@ -1,0 +1,122 @@
+/* ─── EDITAR JUGADOR (P1 "Panel lateral", estilo D) ─────────────
+   Cajón a la derecha con índice fijo arriba, campos que marcan lo
+   que cambió y pie con el conteo de cambios. Se monta en un portal
+   (fuera de las páginas) para que no hereden sus reglas. */
+.epd{position:fixed;inset:0;z-index:70;display:flex;justify-content:flex-end}
+.epd .scrim{position:absolute;inset:0;background:#000b;animation:dfade .25s}
+.epd .dr{position:relative;width:min(560px,100%);height:100%;background:var(--bg);border-left:1.5px solid var(--rule);box-shadow:-8px 0 0 var(--or);display:flex;flex-direction:column;animation:epin .42s var(--e)}
+@keyframes epin{from{transform:translateX(calc(100% + 10px))}}
+.epd .dh{display:flex;gap:14px;align-items:center;padding:16px 18px 14px;border-bottom:3px solid var(--rule)}
+.epd .dh>img,.epd .dh>.ini{width:52px;height:64px;object-fit:cover;object-position:top;border:1.5px solid var(--rule);flex:none;display:grid;place-items:center;background:var(--card2);font:400 22px Anton;color:var(--or)}
+.epd .dh .k{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--or)}
+.epd .dh h2{font-size:clamp(30px,6vw,40px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epd .dh .sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.epd .dh .sub .tag{font-size:11px;color:var(--mute)}
+.epd .x{width:44px;height:44px;border:1.5px solid var(--rule);display:grid;place-items:center;flex:none;margin-left:auto;align-self:flex-start}
+.epd .x:hover{background:var(--ink);color:#121110}
+.epd .idx{display:flex;overflow-x:auto;border-bottom:1.5px solid var(--rule);background:var(--side);scrollbar-width:none;flex:none}
+.epd .idx::-webkit-scrollbar{display:none}
+.epd .idx button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 12px;font-size:13px;font-weight:800;color:var(--mute);border-right:1px solid var(--line);white-space:nowrap}
+.epd .idx button:last-child{border-right:0}
+.epd .idx button.on{color:var(--ink);box-shadow:inset 0 -3px 0 var(--or)}
+.epd .idx i{font-style:normal;font-size:11px;min-width:18px;height:18px;display:grid;place-items:center;background:var(--or);color:#121110;padding:0 4px}
+.epd .idx i.bad{background:var(--bad);color:#fff}
+.epd .db{flex:1;overflow-y:auto;padding:0 18px 24px;overscroll-behavior:contain}
+.epd .db>section{padding:20px 0 22px;border-bottom:1.5px solid var(--line)}
+.epd .db>section:last-child{border:0}
+.epd .db h3{font-size:26px;margin-bottom:14px}
+.epd .sh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.epd .sh h3{margin:0}
+.epd .stk{display:flex;flex-direction:column;gap:16px}
+.epd .g2{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:12px}
+.epd .gf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
+
+/* Campos */
+.epd .ef{display:flex;flex-direction:column;gap:6px}
+.epd .ef .l{display:flex;align-items:center;gap:8px;min-height:24px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.epd .ef .ct{font-size:11px;letter-spacing:.04em;color:#121110;background:var(--or);padding:0 6px}
+.epd .ef .undo{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:28px}
+.epd .in{width:100%;height:48px;border:1.5px solid #4a4540;background:var(--card);padding:0 12px;font-size:16px;border-radius:0;outline:none;color:var(--ink);color-scheme:dark;transition:border-color .15s,box-shadow .2s var(--e)}
+.epd .in:hover{border-color:#77706a}
+.epd .in:focus{border-color:var(--rule);box-shadow:4px 4px 0 var(--or)}
+.epd .ef.chg .in{border-color:var(--or)}
+.epd .in[aria-invalid=true]{border-color:var(--bad)!important;box-shadow:4px 4px 0 var(--bad)}
+.epd .in::placeholder{color:#6f6a63}
+.epd select.in{appearance:none;padding-right:40px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f4f3ef' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center}
+.epd select.in option{background:#1f1d1b}
+.epd .in.mono{font-family:ui-monospace,Menlo,monospace;font-size:15px}
+.epd .hint{margin:0;font-size:13px;color:var(--mute);line-height:1.4}
+.epd .hint.err{color:#ff8a80;font-weight:600}
+.epd .hint.ok{color:var(--ok)}
+.epd .lnk{font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;align-self:flex-start;min-height:32px}
+.epd .code{display:inline-block;font:13px/1.6 ui-monospace,Menlo,monospace;border:1.5px solid var(--line);padding:1px 8px;background:var(--card2);color:var(--ink);word-break:break-all}
+.epd .codes{display:flex;flex-wrap:wrap;gap:6px}
+.epd .msg{border:1.5px solid var(--line);border-left:4px solid var(--ok);padding:10px 12px;font-size:14px;background:var(--card)}
+.epd .msg.err{border-left-color:var(--bad)}
+.epd .msg.warn{border-left-color:var(--warn)}
+.epd .busy{display:flex;align-items:center;gap:10px;color:var(--mute);min-height:44px;font-size:14px}
+.epd .busy::before{content:"";width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--or);border-radius:50%;animation:epspin .8s linear infinite}
+@keyframes epspin{to{transform:rotate(360deg)}}
+
+/* Foto y escudo */
+.epd .phrow{display:flex;gap:14px;align-items:stretch}
+.epd .ph{width:104px;height:132px;object-fit:cover;object-position:top;border:1.5px solid var(--rule);flex:none;background:var(--card2);display:grid;place-items:center;font:400 40px Anton;color:var(--or)}
+.epd .phcol{flex:1;display:flex;flex-direction:column;gap:8px}
+.epd .drop{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px;border:1.5px dashed #5a554f;padding:12px;min-height:96px;width:100%;transition:border-color .15s,background .15s}
+.epd .drop:hover,.epd .drop.over{border-color:var(--or);background:var(--orbg)}
+.epd .drop b{font-weight:800}.epd .drop span{font-size:13px;color:var(--mute)}
+.epd .clubrow{display:flex;gap:12px;align-items:center}
+.epd .crest{width:48px;height:48px;object-fit:contain;flex:none}
+.epd .crest.none{border:1.5px dashed #5a554f}
+
+/* Acceso al panel */
+.epd .pass{display:flex;align-items:center;border:1.5px solid #4a4540;background:var(--card);height:50px;padding-left:12px}
+.epd .pass span{flex:1;font:16px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.epd .pass button{width:46px;height:46px;display:grid;place-items:center;color:var(--mute)}.epd .pass button:hover{color:var(--ink)}
+.epd .chk{display:flex;gap:10px;align-items:center;font-size:14px;min-height:44px;cursor:pointer}
+.epd .chk input{width:20px;height:20px;accent-color:var(--or)}
+.epd .creds{border:1.5px solid var(--rule);box-shadow:4px 4px 0 var(--ok);padding:12px;display:grid;gap:8px;font-size:14px;background:var(--card)}
+.epd .creds dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 12px;margin:0;align-items:center}
+.epd .creds dt{color:var(--mute)}.epd .creds dd{margin:0}
+.epd .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* Pie */
+.epd .df{border-top:3px solid var(--rule);padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.epd .df .stt{font-size:13px;color:var(--mute);flex:1}
+.epd .df .stt b{color:var(--or)}
+.epd .df .stt.bad b{color:var(--bad)}
+.epd .df .btns{justify-content:flex-end;flex-wrap:nowrap}.epd .df .btns .btn{min-width:130px}
+.epd .rst{font-size:13px;color:var(--mute);display:inline-flex;gap:6px;align-items:center;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+.epd .rst:hover{color:var(--ink)}
+.epd .conf{display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--warn);padding:12px;background:var(--orbg)}
+.epd .conf p{margin:0;font-weight:700;font-size:14px}
+@media (max-width:600px){
+  .epd .dr{box-shadow:none;border-left:0}.epd .dh{padding:12px 14px}.epd .dh>img,.epd .dh>.ini{width:44px;height:54px}
+  .epd .db{padding:0 14px 20px}.epd .df{padding-left:14px;padding-right:14px}.epd .df .btns .btn{flex:1;min-width:0}
+  .epd .g2{grid-template-columns:minmax(0,1fr) 118px}.epd .ph{width:88px;height:112px}
+}
+
+/* ─── DATOS PERSONALES (chico, en Jugadores y en la ficha) ─────── */
+.pdata{display:flex;flex-wrap:wrap;border:1.5px solid var(--line);background:#ffffff05;margin:0}
+.pdata>div{display:flex;flex-direction:column;gap:1px;padding:6px 12px;border-right:1px solid var(--line);min-width:0}
+.pdata>div:last-child{border-right:0}
+.pdata dt{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);line-height:1.3}
+.pdata dd{margin:0;font-size:14px;font-weight:700;line-height:1.3;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdata dd small{font-weight:500;color:var(--mute);font-size:12px}
+.pdata.grid,.pdata.tight{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line)}
+.pdata.grid>div,.pdata.tight>div{border:0;background:var(--card)}
+.pdata.grid>div.wide,.pdata.grid>div.fill{grid-column:1/-1}
+.pdata.grid dd,.pdata.tight dd{white-space:normal}
+.pdata.grid dd small,.pdata.tight dd small{display:block}
+.pdata.grid dd small b,.pdata.tight dd small b{display:none}
+.pdata-empty{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;color:var(--mute);border:1.5px dashed var(--line);padding:8px 12px}
+.pdata-empty button{font-weight:800;color:var(--or);text-decoration:underline;text-underline-offset:3px;min-height:32px}
+@media (max-width:600px){
+  .pdata:not(.grid){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}
+  .pdata:not(.grid)>div{border:0;background:var(--card);padding:6px 10px}
+  .pdata:not(.grid)>div.wide{grid-column:span 2}
+  .pdata:not(.grid) dd{white-space:normal}
+  .pdata:not(.grid) dd small{display:block}.pdata:not(.grid) dd small b{display:none}
+}
+.pdata dt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.epd *{animation:none!important;transition:none!important}}

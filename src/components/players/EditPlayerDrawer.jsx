@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Box, Button, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerFooter, DrawerHeader, DrawerOverlay,
-  Flex, Image, Input, Select, Spinner, Text, useToast,
-} from '@chakra-ui/react'
-import { FiDownloadCloud, FiRotateCcw } from 'react-icons/fi'
+import { createPortal } from 'react-dom'
+import { useToast } from '@chakra-ui/react'
 import { clubs, getClub } from '../../data/clubs'
 import { playerInitials } from '../../data/players'
 import { filePlayer, useRoster } from '../../lib/rosterStore'
@@ -11,38 +8,33 @@ import {
   PROFILE_FIELDS, formFromPlayer, validate, checkUrl, LANDING_RE, DRIVE_RE, savePlayerEdit, resetPlayerEdit,
 } from '../../lib/playerEdit'
 import { fetchApiProfile, positionEs, toWebp, uploadPlayerPhoto, uploadClubCrest, MAX_IMAGE_MB } from '../../lib/newPlayer'
-import ClubCrest from '../clubs/ClubCrest'
 import PlayerAccess from './PlayerAccess'
-import { Notice, Pill, Dropzone, Code, priBtn, ghostBtn, smBtn, fieldStyle, monoField, lbl } from '../newPlayer/ui'
+import '../../styles/d.css'
+import '../../styles/edit-player.css'
 
-// ─── EDITAR JUGADOR ──────────────────────────────────────────────
-// Panel lateral que abre el lápiz del banner (junto al nombre o en la
-// esquina de Landing / Fotos). Edita todo lo de la ficha menos el slug.
-// `focus` = 'landingUrl' | 'driveUrl' para entrar directo a ese link.
-// Cómo se guarda cada caso: src/lib/playerEdit.js. La sección "Acceso
-// al panel" (usuario y contraseña) va aparte: PlayerAccess.jsx.
+// ─── EDITAR JUGADOR (P1 "Panel lateral") ─────────────────────────
+// Cajón a la derecha que abre el lápiz o el botón Editar. Edita todo lo
+// de la ficha menos el slug. Arriba hay un índice fijo que marca en qué
+// parte estás y cuántos cambios hay en cada una; cada campo cambiado se
+// marca en naranja con "Deshacer"; el pie cuenta los cambios y, si
+// cerrás con algo sin guardar, pregunta antes.
+// `focus` = 'landingUrl' | 'driveUrl' | 'profile' para entrar directo.
+// Cómo se guarda cada caso: src/lib/playerEdit.js (sin cambios). La
+// sección "Acceso al panel" va aparte: PlayerAccess.jsx.
 
-function Section({ title, children, right }) {
-  return (
-    <Flex as="section" direction="column" gap={3.5} py={5} borderTop="1px solid #211a15" _first={{ borderTop: 0, pt: 1 }}>
-      <Flex align="center" justify="space-between" gap={3} wrap="wrap">
-        <Text as="h3" fontFamily="heading" fontSize="24px" lineHeight={1}>{title}</Text>
-        {right}
-      </Flex>
-      {children}
-    </Flex>
-  )
-}
+const SECS = [
+  { id: 'foto', title: 'Foto y nombre', short: 'Foto', keys: ['photo', 'name', 'role'] },
+  { id: 'club', title: 'Club', short: 'Club', keys: ['clubId', 'crest'] },
+  { id: 'links', title: 'Links', short: 'Links', keys: ['landingUrl', 'driveUrl'] },
+  { id: 'datos', title: 'Datos personales', short: 'Datos', keys: PROFILE_FIELDS.map(([k]) => `profile.${k}`) },
+  { id: 'api', title: 'API-Football y clave', short: 'API', keys: ['apiPlayerId'] },
+  { id: 'acceso', title: 'Acceso al panel', short: 'Acceso', keys: [] },
+]
+const FOCUS_SEC = { landingUrl: 'links', driveUrl: 'links', profile: 'datos' }
 
-function Field({ id, label, hint, error, children }) {
-  return (
-    <Flex direction="column" gap={1.5} minW={0}>
-      <Text as="label" htmlFor={id} {...lbl}>{label}</Text>
-      {children}
-      {(error || hint) && <Text fontSize="13px" color={error ? '#ff9a8a' : '#8c7f70'}>{error || hint}</Text>}
-    </Flex>
-  )
-}
+const read = (f, k) => (k.startsWith('profile.') ? f.profile[k.slice(8)] : f[k])
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const cacheBust = (url) => `${url}${url.includes('?') ? '&' : '?'}v=${Date.now()}`
 
 // Estado del panel para un banner: `open()` abre todo, `open('driveUrl')`
 // entra directo a ese link.
@@ -56,47 +48,128 @@ export function useEditPlayer(player) {
   return { open, drawer }
 }
 
-const cacheBust = (url) => `${url}${url.includes('?') ? '&' : '?'}v=${Date.now()}`
+function Field({ k, label, changed, onUndo, hint, error, children }) {
+  const id = `ep-${k.replace('.', '-')}`
+  return (
+    <div className={`ef${changed ? ' chg' : ''}`}>
+      <span className="l">
+        <label htmlFor={id}>{label}</label>
+        {changed && <span className="ct">Cambió</span>}
+        {changed && <button type="button" className="undo" onClick={onUndo} aria-label={`Deshacer ${label}`}>Deshacer</button>}
+      </span>
+      {children}
+      {(error || hint) && <p className={`hint${error ? ' err' : hint?.ok ? ' ok' : ''}`} id={`${id}-h`}>{error || hint?.text || hint}</p>}
+    </div>
+  )
+}
+
+function Drop({ onFile, title, hint, accept = 'image/jpeg,image/png,image/webp', minH }) {
+  const input = useRef(null)
+  const [over, setOver] = useState(false)
+  const pick = (files) => files?.[0] && onFile(files[0])
+  return (
+    <>
+      <input ref={input} type="file" accept={accept} hidden onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
+      <button type="button" className={`drop${over ? ' over' : ''}`} style={minH ? { minHeight: minH } : undefined}
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files) }}>
+        <b>{title}</b>{hint && <span>{hint}</span>}
+      </button>
+    </>
+  )
+}
 
 export default function EditPlayerDrawer({ player, isOpen, onClose, focus }) {
+  if (!player || !isOpen) return null
+  return createPortal(<Drawer player={player} onClose={onClose} focus={focus} />, document.body)
+}
+
+function Drawer({ player, onClose, focus }) {
   const toast = useToast()
   const roster = useRoster()
   const base = player && !player.panel ? filePlayer(player.slug) : null
-  const initial = useMemo(() => formFromPlayer(player), [player, isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const initial = useMemo(() => formFromPlayer(player), [player])
   const [form, setForm] = useState(initial)
   const [photo, setPhoto] = useState({ status: 'idle' })
   const [crest, setCrest] = useState({ status: 'idle' })
   const [apiState, setApiState] = useState({ status: 'idle' })
   const [saving, setSaving] = useState(false)
   const [touched, setTouched] = useState(false)
-  const landingRef = useRef(null)
-  const driveRef = useRef(null)
+  const [ask, setAsk] = useState(null) // null | 'close' | 'reset'
+  const [cur, setCur] = useState(FOCUS_SEC[focus] || 'foto')
+  const dr = useRef(null)
+  const body = useRef(null)
+  const idx = useRef(null)
   const previews = useRef([])
-
-  useEffect(() => {
-    if (!isOpen) return
-    setForm(initial)
-    setPhoto({ status: 'idle' })
-    setCrest({ status: 'idle' })
-    setApiState({ status: 'idle' })
-    setTouched(false)
-  }, [isOpen, initial])
-  useEffect(() => () => previews.current.forEach((u) => URL.revokeObjectURL(u)), [])
-
-  if (!player) return null
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   const setProfile = (k, v) => setForm((f) => ({ ...f, profile: { ...f.profile, [k]: v } }))
+  const changed = (k) => {
+    if (k === 'photo') return photo.status === 'ok'
+    if (k === 'crest') return crest.status === 'ok'
+    return read(form, k) !== read(initial, k)
+  }
+  const undo = (k) => {
+    if (k === 'photo') return setPhoto({ status: 'idle' })
+    if (k.startsWith('profile.')) return setProfile(k.slice(8), initial.profile[k.slice(8)])
+    if (k === 'clubId') setCrest({ status: 'idle' })
+    return set({ [k]: initial[k] })
+  }
   const errors = validate(form)
-  const hasErrors = Object.keys(errors).length > 0
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial) || photo.status === 'ok' || crest.status === 'ok'
+  const shownErr = (k) => (k === 'name' && !touched && !changed('name') ? null : errors[k] || null)
+  const nChanges = SECS.flatMap((s) => s.keys).filter(changed).length
+  const dirty = nChanges > 0
+  const nErrors = Object.keys(errors).filter(shownErr).length
   const club = getClub(form.clubId)
   // El escudo sólo se cambia acá si el club vino con este jugador desde
   // el alta (panelClub). Los de clubs.js son compartidos.
   const crestEditable = Boolean(player.panel && player.panelClub?.id && player.panelClub.id === form.clubId)
   const landingCheck = checkUrl(form.landingUrl, LANDING_RE, 'Se conecta con el botón Landing del banner.')
   const driveCheck = checkUrl(form.driveUrl, DRIVE_RE, 'Se conecta con el botón Fotos del banner.')
-  const sortedClubs = [...clubs].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  const sortedClubs = useMemo(() => [...clubs].sort((a, b) => a.name.localeCompare(b.name, 'es')), [])
+
+  // Foco al abrir, Escape, Tab atrapado adentro y scroll del fondo bloqueado.
+  useEffect(() => {
+    const prevFocus = document.activeElement
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const target = focus && FOCUS_SEC[focus] ? dr.current?.querySelector(focus === 'profile' ? '#ep-profile-birthDate' : `#ep-${focus}`) : null
+    if (target) {
+      dr.current.querySelector(`#eps-${FOCUS_SEC[focus]}`)?.scrollIntoView({ block: 'start' })
+      target.focus({ preventScroll: true })
+    } else dr.current?.querySelector('.x')?.focus()
+    return () => {
+      document.body.style.overflow = prevOverflow
+      previews.current.forEach((u) => URL.revokeObjectURL(u))
+      prevFocus?.focus?.()
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tryClose = () => { if (saving) return; if (dirty) setAsk('close'); else onClose() }
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); if (ask) setAsk(null); else tryClose(); return }
+    if (e.key !== 'Tab') return
+    const els = [...dr.current.querySelectorAll('button:not([disabled]),input:not([disabled]):not([hidden]),select,a[href],[tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null)
+    if (!els.length) return
+    const first = els[0]; const last = els[els.length - 1]
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+
+  // Índice: marca la sección visible y la centra en la tira.
+  const onScroll = () => {
+    const el = body.current
+    const top = el.getBoundingClientRect().top + 60
+    let now = SECS[0].id
+    SECS.forEach((s) => { const n = el.querySelector(`#eps-${s.id}`); if (n && n.getBoundingClientRect().top <= top) now = s.id })
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) now = SECS[SECS.length - 1].id
+    if (now !== cur) setCur(now)
+  }
+  useEffect(() => {
+    const b = idx.current?.querySelector(`[data-s="${cur}"]`)
+    if (b) idx.current.scrollTo({ left: b.offsetLeft - idx.current.clientWidth / 2 + b.clientWidth / 2, behavior: reduceMotion() ? 'auto' : 'smooth' })
+  }, [cur])
+  const jump = (id) => body.current.querySelector(`#eps-${id}`)?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })
 
   const pickImage = (setter, max) => async (file) => {
     setter({ status: 'processing' })
@@ -128,7 +201,7 @@ export default function EditPlayerDrawer({ player, isOpen, onClose, focus }) {
         clubId: sameClub ? sameClub.id : f.clubId,
       }))
       const extra = data.team && !sameClub ? ` Su club en la API es ${data.team.name}, que no está en el panel: el club no se cambió.` : ''
-      setApiState({ status: 'ok', msg: `Se completaron ${filled.length} datos desde API-Football. Revisalos y guardá.${extra}` })
+      setApiState({ status: 'ok', msg: `Se completaron ${filled.length} datos desde API-Football (marcados como Cambió). Revisalos y guardá.${extra}` })
     } catch (err) {
       setApiState({ status: 'err', msg: err.message })
     }
@@ -136,7 +209,12 @@ export default function EditPlayerDrawer({ player, isOpen, onClose, focus }) {
 
   const save = async () => {
     setTouched(true)
-    if (hasErrors) return
+    const bad = Object.keys(errors)
+    if (bad.length) {
+      const el = body.current.querySelector(`#ep-${bad[0]}`)
+      el?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' }); el?.focus({ preventScroll: true })
+      return
+    }
     setSaving(true)
     try {
       let next = form
@@ -148,7 +226,7 @@ export default function EditPlayerDrawer({ player, isOpen, onClose, focus }) {
       toast({
         status: 'success', position: 'bottom-right', duration: 4000,
         title: 'Jugador actualizado',
-        description: count === 0 ? 'Quedó igual que en players.js.' : undefined,
+        description: count === 0 ? 'Quedó igual que en players.js.' : `${nChanges} ${nChanges === 1 ? 'cambio guardado' : 'cambios guardados'}.`,
       })
       onClose()
     } catch (err) {
@@ -167,148 +245,197 @@ export default function EditPlayerDrawer({ player, isOpen, onClose, focus }) {
       onClose()
     } catch (err) {
       toast({ status: 'error', position: 'bottom-right', duration: 7000, title: 'No se pudo descartar', description: err.message })
-    } finally {
       setSaving(false)
     }
   }
 
   const photoSrc = photo.status === 'ok' ? photo.preview : form.photo
-  const initialFocusRef = focus === 'landingUrl' ? landingRef : focus === 'driveUrl' ? driveRef : undefined
+  const secCount = (s) => s.keys.filter(changed).length
+  const secErr = (s) => s.keys.filter((k) => shownErr(k)).length
+  const F = (k, label, extra = {}) => ({ k, label, changed: changed(k), onUndo: () => undo(k), ...extra })
 
   return (
-    <Drawer isOpen={isOpen} placement="right" onClose={onClose} size="md" initialFocusRef={initialFocusRef}
-      closeOnOverlayClick={!dirty} blockScrollOnMount>
-      <DrawerOverlay bg="rgba(5,4,4,.7)" />
-      <DrawerContent bg="#0d0b0a" color="white" borderLeft="1px solid #2e2825" boxShadow="inset 3px 0 0 #F9A03F" maxW={{ base: '100vw', md: '520px' }}>
-        <DrawerCloseButton top={4} right={4} boxSize="44px" color="brand.amber" isDisabled={saving} />
-        <DrawerHeader px={{ base: 5, md: 6 }} pt={5} pb={4} borderBottom="1px solid #211a15">
-          <Text {...lbl} color="brand.orange">Editar jugador</Text>
-          <Text fontFamily="heading" fontSize="38px" lineHeight={1} fontWeight="normal" pr={10} noOfLines={1}>{form.name || player.name}</Text>
-          <Flex wrap="wrap" gap={2} mt={2.5} align="center">
-            <Code>{player.slug}</Code>
-            {player.panel ? <Pill kind="api">Alta en el panel</Pill> : <Pill kind="man">players.js{player.edited ? ' + cambios del panel' : ''}</Pill>}
-          </Flex>
-        </DrawerHeader>
+    <div className="epd dz" onKeyDown={onKey}>
+      <div className="scrim" onClick={tryClose} />
+      <aside className="dr" ref={dr} role="dialog" aria-modal="true" aria-labelledby="ep-title">
+        <header className="dh">
+          {photoSrc ? <img src={photoSrc} alt="" /> : <span className="ini">{playerInitials(form.name || player.name)}</span>}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="k">Editar jugador</div>
+            <h2 className="t" id="ep-title">{form.name || player.name}</h2>
+            <div className="sub">
+              <span className="code">{player.slug}</span>
+              <span className="tag">{player.panel ? 'Alta en el panel' : `players.js${player.edited ? ' + cambios del panel' : ''}`}</span>
+            </div>
+          </div>
+          <button type="button" className="x" aria-label="Cerrar" onClick={tryClose} disabled={saving}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </header>
 
-        <DrawerBody px={{ base: 5, md: 6 }} py={4}>
-          <Section title="Foto y nombre">
-            <Flex gap={4} align="flex-start" wrap="wrap">
-              {photoSrc ? (
-                <Image src={photoSrc} alt="" w="96px" h="120px" objectFit="cover" objectPosition="top" borderRadius="12px" bg="#2a2420" flexShrink={0} />
-              ) : (
-                <Flex w="96px" h="120px" borderRadius="12px" bg="brand.brownLight" align="center" justify="center" fontFamily="heading"
-                  fontSize="4xl" color="brand.amber" flexShrink={0}>{playerInitials(form.name)}</Flex>
-              )}
-              <Flex direction="column" gap={2} flex="1 1 200px" minW={0}>
-                {photo.status === 'processing' ? (
-                  <Flex align="center" gap={2} color="brand.gray" minH="44px"><Spinner size="sm" color="brand.orange" />Optimizando…</Flex>
-                ) : (
-                  <Dropzone onFile={pickImage(setPhoto, 900)} minH="76px"
-                    title={photo.status === 'ok' ? 'Elegir otra foto' : 'Cambiar foto'} hint={`JPG, PNG o WebP · hasta ${MAX_IMAGE_MB} MB`} />
-                )}
-                {photo.status === 'err' && <Notice kind="err" py={2}>{photo.error}</Notice>}
-                {photo.status === 'ok' && (
-                  <Button {...ghostBtn} {...smBtn} alignSelf="flex-start" onClick={() => setPhoto({ status: 'idle' })}>Dejar la de antes</Button>
-                )}
-              </Flex>
-            </Flex>
-            <Box display="grid" gridTemplateColumns="minmax(0,1fr) 150px" gap={3}>
-              <Field id="ep-name" label="Nombre" error={touched || form.name !== initial.name ? errors.name : null}>
-                <Input id="ep-name" {...fieldStyle} value={form.name} isInvalid={Boolean(errors.name)} onChange={(e) => set({ name: e.target.value })} />
-              </Field>
-              <Field id="ep-role" label="Rol">
-                <Select id="ep-role" {...fieldStyle} value={form.role} onChange={(e) => set({ role: e.target.value })}>
-                  <option value="" style={{ background: '#1E1B19' }}>Jugador</option>
-                  <option value="DT" style={{ background: '#1E1B19' }}>DT</option>
-                </Select>
-              </Field>
-            </Box>
-          </Section>
+        <nav className="idx" ref={idx} aria-label="Partes del formulario">
+          {SECS.map((s) => {
+            const n = secCount(s); const b = secErr(s)
+            return (
+              <button type="button" key={s.id} data-s={s.id} className={cur === s.id ? 'on' : undefined} aria-current={cur === s.id ? 'true' : undefined} onClick={() => jump(s.id)}>
+                {s.short}
+                {b ? <i className="bad" aria-label={`${b} con error`}>!</i> : n ? <i aria-label={`${n} ${n === 1 ? 'cambio' : 'cambios'}`}>{n}</i> : null}
+              </button>
+            )
+          })}
+        </nav>
 
-          <Section title="Club">
-            <Flex gap={3} align="center">
-              {club ? <ClubCrest club={crest.status === 'ok' ? { ...club, crest: crest.preview } : club} size="48px" fontSize="11px" />
-                : <Box boxSize="48px" borderRadius="10px" border="1px dashed #3a2f27" flexShrink={0} />}
-              <Select aria-label="Club" {...fieldStyle} value={form.clubId} onChange={(e) => { set({ clubId: e.target.value }); setCrest({ status: 'idle' }) }}>
-                <option value="" style={{ background: '#1E1B19' }}>Sin club</option>
-                {sortedClubs.map((c) => <option key={c.id} value={c.id} style={{ background: '#1E1B19' }}>{c.name}{c.country ? ` · ${c.country}` : ''}</option>)}
-              </Select>
-            </Flex>
-            {crestEditable ? (
-              <>
-                <Dropzone onFile={pickImage(setCrest, 400)} minH="64px" accept="image/png,image/webp,image/svg+xml"
-                  title={crest.status === 'ok' ? 'Elegir otro escudo' : 'Cambiar escudo'} hint="PNG, WebP o SVG con fondo transparente" />
-                {crest.status === 'err' && <Notice kind="err" py={2}>{crest.error}</Notice>}
-              </>
-            ) : club ? (
-              <Text fontSize="13px" color="#8c7f70">El escudo es del club y lo comparten sus jugadores: se cambia en clubs.js.</Text>
-            ) : null}
-            {!club && <Text fontSize="13px" color="#8c7f70">¿El club no está en la lista? Se suma desde el alta de un jugador o en clubs.js.</Text>}
-          </Section>
-
-          <Section title="Links">
-            <Field id="ep-landing" label="Landing page" error={landingCheck.bad ? landingCheck.msg : null} hint={landingCheck.msg}>
-              <Input id="ep-landing" ref={landingRef} {...fieldStyle} value={form.landingUrl} inputMode="url" placeholder="https://nombre.netlify.app"
-                isInvalid={landingCheck.bad} onChange={(e) => set({ landingUrl: e.target.value.trim() })} />
-            </Field>
-            <Field id="ep-drive" label="Carpeta de fotos en Drive" error={driveCheck.bad ? 'Tiene que ser un link de drive.google.com.' : null} hint={driveCheck.msg}>
-              <Input id="ep-drive" ref={driveRef} {...fieldStyle} value={form.driveUrl} inputMode="url" placeholder="https://drive.google.com/drive/folders/…"
-                isInvalid={driveCheck.bad} onChange={(e) => set({ driveUrl: e.target.value.trim() })} />
-            </Field>
-          </Section>
-
-          <Section title="Datos personales" right={(
-            <Button {...ghostBtn} {...smBtn} leftIcon={apiState.status === 'loading' ? <Spinner size="xs" /> : <FiDownloadCloud />}
-              isDisabled={!Number(form.apiPlayerId) || apiState.status === 'loading'} onClick={importApi}
-              title={Number(form.apiPlayerId) ? undefined : 'Cargá primero el ID de API-Football'}>
-              Traer de API-Football
-            </Button>
-          )}>
-            {apiState.status === 'ok' && <Notice py={2}>{apiState.msg}</Notice>}
-            {apiState.status === 'err' && <Notice kind="err" py={2}>{apiState.msg}</Notice>}
-            <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(min(100%, 190px), 1fr))" gap={3}>
-              {PROFILE_FIELDS.map(([k, l, ph, type]) => (
-                <Field key={k} id={`ep-${k}`} label={l}>
-                  <Input id={`ep-${k}`} {...fieldStyle} h="40px" type={type || 'text'} placeholder={ph} value={form.profile[k]}
-                    onChange={(e) => setProfile(k, e.target.value)} />
+        <div className="db" ref={body} onScroll={onScroll}>
+          <section id="eps-foto" aria-labelledby="eph-foto">
+            <h3 className="t" id="eph-foto">Foto y nombre</h3>
+            <div className="stk">
+              <div className="phrow">
+                {photoSrc ? <img className="ph" src={photoSrc} alt="" /> : <span className="ph">{playerInitials(form.name)}</span>}
+                <div className="phcol">
+                  {photo.status === 'processing' ? <div className="busy">Optimizando…</div> : (
+                    <Drop onFile={pickImage(setPhoto, 900)} title={photo.status === 'ok' ? 'Elegir otra foto' : 'Cambiar foto'} hint={`JPG, PNG o WebP · hasta ${MAX_IMAGE_MB} MB`} />
+                  )}
+                  {photo.status === 'err' && <div className="msg err" role="alert">{photo.error}</div>}
+                  {photo.status === 'ok' && <button type="button" className="lnk" onClick={() => setPhoto({ status: 'idle' })}>Dejar la de antes</button>}
+                </div>
+              </div>
+              <div className="g2">
+                <Field {...F('name', 'Nombre')} error={shownErr('name')}>
+                  <input id="ep-name" className="in" value={form.name} autoComplete="off" aria-invalid={Boolean(shownErr('name'))} onChange={(e) => set({ name: e.target.value })} />
                 </Field>
-              ))}
-            </Box>
-          </Section>
+                <Field {...F('role', 'Rol')}>
+                  <select id="ep-role" className="in" value={form.role} onChange={(e) => set({ role: e.target.value })}>
+                    <option value="">Jugador</option>
+                    <option value="DT">DT</option>
+                  </select>
+                </Field>
+              </div>
+            </div>
+          </section>
 
-          <Section title="API-Football y clave">
-            <Field id="ep-api" label="ID de API-Football" error={errors.apiPlayerId}
-              hint={form.apiPlayerId !== initial.apiPlayerId ? 'La próxima sincronización trae las estadísticas de este ID.' : 'Sin ID no se le sincronizan estadísticas (sí los partidos de su club).'}>
-              <Input id="ep-api" {...fieldStyle} {...monoField} w="180px" inputMode="numeric" placeholder="Ej: 6059" value={form.apiPlayerId}
-                isInvalid={Boolean(errors.apiPlayerId)} onChange={(e) => set({ apiPlayerId: e.target.value.replace(/\D/g, '') })} />
-            </Field>
-            <Flex direction="column" gap={1.5}>
-              <Text {...lbl}>Slug</Text>
-              <Flex wrap="wrap" gap={2} align="center"><Code>players/{player.slug}</Code><Code>VITE_PLAYER_SLUG={player.slug}</Code></Flex>
-              <Text fontSize="13px" color="#8c7f70">No se edita: es la ruta de sus partidos en Firestore y la variable de su landing. Cambiarlo dejaría la landing sin datos.</Text>
-            </Flex>
-          </Section>
+          <section id="eps-club" aria-labelledby="eph-club">
+            <h3 className="t" id="eph-club">Club</h3>
+            <div className="stk">
+              <Field {...F('clubId', 'Club actual')}>
+                <div className="clubrow">
+                  {club ? <img className="crest" src={crest.status === 'ok' ? crest.preview : club.crest} alt="" /> : <span className="crest none" />}
+                  <select id="ep-clubId" className="in" value={form.clubId} onChange={(e) => { set({ clubId: e.target.value }); setCrest({ status: 'idle' }) }}>
+                    <option value="">Sin club</option>
+                    {sortedClubs.map((c) => <option key={c.id} value={c.id}>{c.name}{c.country ? ` · ${c.country}` : ''}</option>)}
+                  </select>
+                </div>
+              </Field>
+              {crestEditable ? (
+                <>
+                  <Drop onFile={pickImage(setCrest, 400)} minH="64px" accept="image/png,image/webp,image/svg+xml"
+                    title={crest.status === 'ok' ? 'Elegir otro escudo' : 'Cambiar escudo'} hint="PNG, WebP o SVG con fondo transparente" />
+                  {crest.status === 'err' && <div className="msg err" role="alert">{crest.error}</div>}
+                </>
+              ) : (
+                <p className="hint">{club ? 'El escudo es del club y lo comparten sus jugadores: se cambia en clubs.js.' : '¿El club no está en la lista? Se suma desde el alta de un jugador o en clubs.js.'}</p>
+              )}
+            </div>
+          </section>
 
-          <Section title="Acceso al panel">
-            <PlayerAccess player={player} isOpen={isOpen} />
-          </Section>
-        </DrawerBody>
+          <section id="eps-links" aria-labelledby="eph-links">
+            <h3 className="t" id="eph-links">Links</h3>
+            <div className="stk">
+              <Field {...F('landingUrl', 'Landing page')} error={landingCheck.bad ? landingCheck.msg : null} hint={{ text: landingCheck.msg, ok: Boolean(form.landingUrl) }}>
+                <input id="ep-landingUrl" className="in" type="url" inputMode="url" autoComplete="off" placeholder="https://nombre.netlify.app"
+                  value={form.landingUrl} aria-invalid={landingCheck.bad} aria-describedby="ep-landingUrl-h" onChange={(e) => set({ landingUrl: e.target.value.trim() })} />
+              </Field>
+              <Field {...F('driveUrl', 'Carpeta de fotos en Drive')} error={driveCheck.bad ? 'Tiene que ser un link de drive.google.com.' : null} hint={{ text: driveCheck.msg, ok: Boolean(form.driveUrl) }}>
+                <input id="ep-driveUrl" className="in" type="url" inputMode="url" autoComplete="off" placeholder="https://drive.google.com/drive/folders/…"
+                  value={form.driveUrl} aria-invalid={driveCheck.bad} aria-describedby="ep-driveUrl-h" onChange={(e) => set({ driveUrl: e.target.value.trim() })} />
+              </Field>
+            </div>
+          </section>
 
-        <DrawerFooter px={{ base: 5, md: 6 }} py={4} borderTop="1px solid #211a15" gap={2.5} flexWrap="wrap" justifyContent="space-between">
-          {player.edited && !player.panel ? (
-            <Button variant="link" color="brand.gray" fontWeight="normal" fontSize="14px" minH="44px" leftIcon={<FiRotateCcw />}
-              _hover={{ color: 'white' }} isDisabled={saving} onClick={reset}>
-              Volver a players.js
-            </Button>
-          ) : <Box />}
-          <Flex gap={2.5}>
-            <Button {...ghostBtn} onClick={onClose} isDisabled={saving}>Cancelar</Button>
-            <Button {...priBtn} onClick={save} isLoading={saving} loadingText="Guardando" isDisabled={!dirty || (touched && hasErrors)}>
-              Guardar
-            </Button>
-          </Flex>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
+          <section id="eps-datos" aria-labelledby="eph-datos">
+            <div className="sh">
+              <h3 className="t" id="eph-datos">Datos personales</h3>
+              <button type="button" className="btn o sm" onClick={importApi} disabled={!Number(form.apiPlayerId) || apiState.status === 'loading'}
+                title={Number(form.apiPlayerId) ? undefined : 'Cargá primero el ID de API-Football'}>
+                {apiState.status === 'loading' ? 'Trayendo…' : 'Traer de API-Football'}
+              </button>
+            </div>
+            <div className="stk">
+              <p className="hint">Se ven en la ficha y en Jugadores. Si tiene ID de API-Football, los podés traer de ahí y revisarlos antes de guardar.</p>
+              {apiState.status === 'ok' && <div className="msg" role="status">{apiState.msg}</div>}
+              {apiState.status === 'err' && <div className="msg err" role="alert">{apiState.msg}</div>}
+              <div className="gf">
+                {PROFILE_FIELDS.map(([k, l, ph, type]) => (
+                  <Field key={k} {...F(`profile.${k}`, l)}>
+                    <input id={`ep-profile-${k}`} className="in" type={type || 'text'} placeholder={ph} value={form.profile[k]}
+                      inputMode={k === 'number' ? 'numeric' : undefined} onChange={(e) => setProfile(k, e.target.value)} />
+                  </Field>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section id="eps-api" aria-labelledby="eph-api">
+            <h3 className="t" id="eph-api">API-Football y clave</h3>
+            <div className="stk">
+              <Field {...F('apiPlayerId', 'ID de API-Football')} error={errors.apiPlayerId}
+                hint={form.apiPlayerId !== initial.apiPlayerId ? 'La próxima sincronización trae las estadísticas de este ID.' : form.apiPlayerId ? 'Con este ID se sincronizan sus estadísticas.' : 'Sin ID no se le sincronizan estadísticas (sí los partidos de su club).'}>
+                <input id="ep-apiPlayerId" className="in mono" style={{ maxWidth: 220 }} inputMode="numeric" placeholder="Ej: 6059" value={form.apiPlayerId}
+                  aria-invalid={Boolean(errors.apiPlayerId)} onChange={(e) => set({ apiPlayerId: e.target.value.replace(/\D/g, '') })} />
+              </Field>
+              <div className="ef">
+                <span className="l">Slug</span>
+                <div className="codes"><span className="code">players/{player.slug}</span><span className="code">VITE_PLAYER_SLUG={player.slug}</span></div>
+                <p className="hint">No se edita: es la ruta de sus partidos en Firestore y la variable de su landing. Cambiarlo dejaría la landing sin datos.</p>
+              </div>
+            </div>
+          </section>
+
+          <section id="eps-acceso" aria-labelledby="eph-acceso">
+            <h3 className="t" id="eph-acceso">Acceso al panel</h3>
+            <PlayerAccess player={player} isOpen />
+          </section>
+        </div>
+
+        <footer className="df">
+          {ask === 'close' ? (
+            <div className="conf" role="alertdialog" aria-labelledby="ep-ask">
+              <p id="ep-ask">¿Cerrar sin guardar? Se pierden {nChanges} {nChanges === 1 ? 'cambio' : 'cambios'}.</p>
+              <div className="row">
+                <button type="button" className="btn" autoFocus onClick={() => setAsk(null)}>Seguir editando</button>
+                <button type="button" className="btn o" onClick={onClose}>Descartar y cerrar</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {ask === 'reset' && (
+                <div className="conf" role="alertdialog" aria-labelledby="ep-ask2">
+                  <p id="ep-ask2">¿Volver a players.js? Se borran todos los cambios hechos desde el panel para este jugador.</p>
+                  <div className="row">
+                    <button type="button" className="btn sm" autoFocus onClick={reset} disabled={saving}>Sí, volver</button>
+                    <button type="button" className="btn o sm" onClick={() => setAsk(null)} disabled={saving}>No</button>
+                  </div>
+                </div>
+              )}
+              <div className="row">
+                <span className={`stt${nErrors && touched ? ' bad' : ''}`} aria-live="polite">
+                  {nErrors && touched ? <><b>Revisá {nErrors === 1 ? '1 campo' : `${nErrors} campos`}</b> en rojo</>
+                    : nChanges ? <><b>{nChanges} {nChanges === 1 ? 'cambio' : 'cambios'}</b> sin guardar</> : 'Sin cambios'}
+                </span>
+                {player.edited && !player.panel && ask !== 'reset' && (
+                  <button type="button" className="rst" onClick={() => setAsk('reset')} disabled={saving}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" /></svg>
+                    Volver a players.js
+                  </button>
+                )}
+              </div>
+              <div className="row btns">
+                <button type="button" className="btn o" onClick={tryClose} disabled={saving}>Cancelar</button>
+                <button type="button" className="btn" onClick={save} disabled={!dirty || saving || (touched && nErrors > 0)}>{saving ? 'Guardando…' : 'Guardar'}</button>
+              </div>
+            </>
+          )}
+        </footer>
+      </aside>
+    </div>
   )
 }

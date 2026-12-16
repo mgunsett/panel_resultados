@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Box, Button, Checkbox, Flex, IconButton, Input, Spinner, Text } from '@chakra-ui/react'
-import { FiEye, FiEyeOff, FiKey, FiRefreshCw, FiUserPlus } from 'react-icons/fi'
+import { FiEye, FiEyeOff, FiRefreshCw } from 'react-icons/fi'
 import { loginEmail, loginUsername, DEFAULT_LOGIN_DOMAIN, USERNAME_RE } from '../../lib/roster'
 import { accountStatus, createAccount, resetAccountPassword, generatePassword } from '../../lib/newPlayer'
-import { Notice, Code, priBtn, ghostBtn, smBtn, fieldStyle, monoField, lbl } from '../newPlayer/ui'
 
 // ─── ACCESO AL PANEL ─────────────────────────────────────────────
 // Sección de "Editar jugador" (sólo admin) para darle usuario y
@@ -17,27 +15,24 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 // Tildado, en su próximo ingreso el jugador tiene que elegir una
-// contraseña propia antes de ver su ficha.
+// contraseña propia antes de ver su ficha. Estilo D: va dentro del
+// cajón de Editar jugador (clases de styles/edit-player.css).
 function MustChangeBox({ checked, onChange }) {
   return (
-    <Checkbox colorScheme="orange" isChecked={checked} onChange={() => onChange(!checked)}>
-      Pedirle que la cambie cuando entre
-    </Checkbox>
+    <label className="chk"><input type="checkbox" checked={checked} onChange={() => onChange(!checked)} />Pedirle que la cambie cuando entre</label>
   )
 }
 
 function PasswordBox({ pass, eye, onEye, onRegenerate }) {
   return (
-    <Flex direction="column" gap={2}>
-      <Text {...lbl}>Contraseña generada</Text>
-      <Flex align="center" gap={1.5} pl={4} pr={1.5} h="52px" borderRadius="12px" border="1px solid" borderColor="brand.brownDark" bg="#151312">
-        <Text flex={1} minW={0} fontFamily="ui-monospace, Menlo, monospace" fontSize="16px" noOfLines={1} aria-label={eye ? undefined : 'Contraseña oculta'}>
-          {eye ? pass : '••••••••••••••'}
-        </Text>
-        <IconButton variant="ghost" color="brand.amber" icon={eye ? <FiEyeOff /> : <FiEye />} aria-label={eye ? 'Ocultar' : 'Mostrar'} h="44px" minW="44px" onClick={onEye} />
-        <IconButton variant="ghost" color="brand.amber" icon={<FiRefreshCw />} aria-label="Generar otra" h="44px" minW="44px" onClick={onRegenerate} />
-      </Flex>
-    </Flex>
+    <div className="ef">
+      <span className="l">Contraseña generada</span>
+      <div className="pass">
+        <span aria-label={eye ? undefined : 'Contraseña oculta'}>{eye ? pass : '••••••••••••••'}</span>
+        <button type="button" aria-label={eye ? 'Ocultar' : 'Mostrar'} onClick={onEye}>{eye ? <FiEyeOff /> : <FiEye />}</button>
+        <button type="button" aria-label="Generar otra" onClick={onRegenerate}><FiRefreshCw /></button>
+      </div>
+    </div>
   )
 }
 
@@ -89,29 +84,20 @@ export default function PlayerAccess({ player, isOpen }) {
       .then(() => setCopied(true)).catch(() => setCopied(false))
   }
 
-  if (st.status === 'loading') {
-    return <Flex align="center" gap={2} color="brand.gray" minH="44px"><Spinner size="sm" color="brand.orange" />Revisando si ya tiene cuenta…</Flex>
-  }
-  if (st.status === 'err') {
-    return <Notice kind="err" py={2}>No se pudo ver su cuenta: {st.error}</Notice>
-  }
+  if (st.status === 'loading') return <div className="busy">Revisando si ya tiene cuenta…</div>
+  if (st.status === 'err') return <div className="msg err" role="alert">No se pudo ver su cuenta: {st.error}</div>
 
   if (creds) {
     return (
-      <Flex direction="column" gap={2.5} p={4} borderRadius="14px" bg="#0f0c0a" border="1px solid rgba(249,160,63,.4)">
-        <Text {...lbl} color="brand.orange">
-          {creds.kind === 'create' ? 'Cuenta creada' : 'Contraseña nueva'} · se muestra esta única vez
-        </Text>
-        <Box display="grid" gridTemplateColumns="96px minmax(0,1fr)" gap="8px 12px" fontSize="15px" alignItems="center">
-          <Text color="brand.gray">Usuario</Text><Code justifySelf="start" wordBreak="break-all">{creds.user}</Code>
-          <Text color="brand.gray">Contraseña</Text><Code justifySelf="start" wordBreak="break-all">{creds.password}</Code>
-        </Box>
-        <Text fontSize="13px" color="#8c7f70">Copiala antes de cerrar este panel: después no se puede volver a ver, sólo restablecer.</Text>
-        <Flex gap={2} wrap="wrap">
-          <Button {...priBtn} {...smBtn} onClick={copy}>{copied ? 'Copiado' : 'Copiar usuario y contraseña'}</Button>
-          <Button {...ghostBtn} {...smBtn} onClick={() => setCreds(null)}>Listo</Button>
-        </Flex>
-      </Flex>
+      <div className="creds" role="status">
+        <b style={{ color: 'var(--or)' }}>{creds.kind === 'create' ? 'Cuenta creada' : 'Contraseña nueva'} · se muestra esta única vez</b>
+        <dl><dt>Usuario</dt><dd><span className="code">{creds.user}</span></dd><dt>Contraseña</dt><dd><span className="code">{creds.password}</span></dd></dl>
+        <p className="hint">Copiala antes de cerrar este panel: después no se puede volver a ver, sólo restablecer.</p>
+        <div className="row">
+          <button type="button" className="btn sm" onClick={copy}>{copied ? 'Copiado' : 'Copiar usuario y contraseña'}</button>
+          <button type="button" className="btn o sm" onClick={() => setCreds(null)}>Listo</button>
+        </div>
+      </div>
     )
   }
 
@@ -119,64 +105,65 @@ export default function PlayerAccess({ player, isOpen }) {
 
   if (st.status === 'none' && mode !== 'create') {
     return (
-      <Flex direction="column" gap={2.5}>
-        <Text fontSize="14px" color="brand.gray">Todavía no tiene usuario para entrar al panel. Con una cuenta ve sólo su ficha, en modo lectura.</Text>
-        {info.enabled === false && <Notice kind="warn" py={2}>Las cuentas están apagadas: falta PLAYER_ACCOUNTS_ENABLED=true en Netlify.</Notice>}
-        <Button {...ghostBtn} {...smBtn} leftIcon={<FiUserPlus />} alignSelf="flex-start" onClick={() => start('create')}>Crear acceso</Button>
-      </Flex>
+      <div className="stk">
+        <div className="row"><span className="tag" style={{ color: 'var(--mute)' }}>Sin cuenta</span></div>
+        <p className="hint">Todavía no tiene usuario para entrar al panel. Con una cuenta ve sólo su ficha, en modo lectura. Esto no depende de Guardar: se crea en el momento.</p>
+        {info.enabled === false && <div className="msg warn">Las cuentas están apagadas: falta PLAYER_ACCOUNTS_ENABLED=true en Netlify.</div>}
+        <div><button type="button" className="btn sm" onClick={() => start('create')}>Crear acceso</button></div>
+      </div>
     )
   }
 
   if (mode === 'create') {
     return (
-      <Flex direction="column" gap={3}>
-        <Flex as="label" direction="column" gap={1.5}>
-          <Text as="span" {...lbl}>Usuario</Text>
-          <Input {...fieldStyle} {...monoField} h="44px" value={username} isInvalid={usernameBad} autoComplete="off" spellCheck={false}
+      <div className="stk">
+        <div className="ef">
+          <span className="l"><label htmlFor="ep-acc-user">Usuario</label></span>
+          <input id="ep-acc-user" className="in mono" value={username} aria-invalid={usernameBad} autoComplete="off" spellCheck={false}
             onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))} />
-          <Text fontSize="13px" color={usernameBad ? '#ff9a8a' : '#8c7f70'}>
+          <p className={`hint${usernameBad ? ' err' : ''}`}>
             {usernameBad ? 'Entre 3 y 40 caracteres: letras, números, punto, guion o guion bajo. O un email completo.' : <>Entra con el usuario <b>{loginUsername(email, LOGIN_DOMAIN)}</b> (su cuenta es {email}).</>}
-          </Text>
-        </Flex>
+          </p>
+        </div>
         <PasswordBox pass={pass} eye={eye} onEye={() => setEye(!eye)} onRegenerate={() => setPass(generatePassword())} />
         <MustChangeBox checked={mustChange} onChange={setMustChange} />
-        {err && <Notice kind="err" py={2}>{err}</Notice>}
-        <Flex gap={2} wrap="wrap">
-          <Button {...priBtn} {...smBtn} onClick={run} isLoading={busy} loadingText="Creando" isDisabled={usernameBad}>Crear cuenta</Button>
-          <Button {...ghostBtn} {...smBtn} onClick={() => setMode(null)} isDisabled={busy}>Cancelar</Button>
-        </Flex>
-      </Flex>
+        {err && <div className="msg err" role="alert">{err}</div>}
+        <div className="row">
+          <button type="button" className="btn sm" onClick={run} disabled={busy || usernameBad}>{busy ? 'Creando…' : 'Crear cuenta'}</button>
+          <button type="button" className="btn o sm" onClick={() => setMode(null)} disabled={busy}>Cancelar</button>
+        </div>
+      </div>
     )
   }
 
   // Ya tiene cuenta.
   return (
-    <Flex direction="column" gap={3}>
-      <Flex direction="column" gap={1.5}>
-        <Text {...lbl}>Usuario</Text>
-        <Code alignSelf="flex-start" wordBreak="break-all">{loginUsername(info.email, LOGIN_DOMAIN)}</Code>
-        <Text fontSize="13px" color="#8c7f70">
+    <div className="stk">
+      <div className="ef">
+        <span className="l">Usuario</span>
+        <div className="row"><span className="tag" style={{ color: 'var(--ok)' }}>Tiene cuenta</span><span className="code">{loginUsername(info.email, LOGIN_DOMAIN)}</span></div>
+        <p className="hint">
           {info.createdAt ? `Cuenta creada el ${fmtDate(info.createdAt)}.` : 'Tiene cuenta.'}
           {info.passwordResetAt ? ` Contraseña restablecida el ${fmtDate(info.passwordResetAt)}.` : ''}
           {info.passwordChangedAt ? ` El jugador la cambió el ${fmtDate(info.passwordChangedAt)}.` : ''}
           {info.mustChangePassword ? ' Todavía no eligió su contraseña.' : ''}
           {info.disabled ? ' La cuenta está deshabilitada en Firebase: restablecer la contraseña la vuelve a habilitar.' : ''}
-        </Text>
-      </Flex>
+        </p>
+      </div>
       {mode === 'reset' ? (
         <>
           <PasswordBox pass={pass} eye={eye} onEye={() => setEye(!eye)} onRegenerate={() => setPass(generatePassword())} />
           <MustChangeBox checked={mustChange} onChange={setMustChange} />
-          <Notice kind="warn" py={2}>La contraseña de antes deja de andar y se cierran las sesiones que tenga abiertas.</Notice>
-          {err && <Notice kind="err" py={2}>{err}</Notice>}
-          <Flex gap={2} wrap="wrap">
-            <Button {...priBtn} {...smBtn} onClick={run} isLoading={busy} loadingText="Restableciendo">Poner esta contraseña</Button>
-            <Button {...ghostBtn} {...smBtn} onClick={() => setMode(null)} isDisabled={busy}>Cancelar</Button>
-          </Flex>
+          <div className="msg warn">La contraseña de antes deja de andar y se cierran las sesiones que tenga abiertas.</div>
+          {err && <div className="msg err" role="alert">{err}</div>}
+          <div className="row">
+            <button type="button" className="btn sm" onClick={run} disabled={busy}>{busy ? 'Restableciendo…' : 'Poner esta contraseña'}</button>
+            <button type="button" className="btn o sm" onClick={() => setMode(null)} disabled={busy}>Cancelar</button>
+          </div>
         </>
       ) : (
-        <Button {...ghostBtn} {...smBtn} leftIcon={<FiKey />} alignSelf="flex-start" onClick={() => start('reset')}>Restablecer contraseña</Button>
+        <div><button type="button" className="btn o sm" onClick={() => start('reset')}>Restablecer contraseña</button></div>
       )}
-    </Flex>
+    </div>
   )
 }
