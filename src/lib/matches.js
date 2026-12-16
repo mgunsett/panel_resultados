@@ -53,6 +53,9 @@ export async function buildMatchPayload(form, shieldFiles, ownerSlug) {
     home_score: form.home_score !== '' ? Number(form.home_score) : null,
     away_score: form.away_score !== '' ? Number(form.away_score) : null,
     match_date: form.match_date,
+    // La hora es opcional (la carga por club la pide para el próximo
+    // partido); la sincronización ya la guarda con el mismo nombre.
+    ...(form.match_time ? { match_time: form.match_time } : {}),
     stadium: form.stadium,
     competition: form.competition,
     home_shield: homeShieldUrl,

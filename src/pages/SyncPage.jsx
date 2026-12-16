@@ -1,560 +1,565 @@
-import { useState } from 'react'
-import {
-  Box, Flex, HStack, VStack, Text, Button, Input, Badge, Image, Code,
-  SimpleGrid, Spinner, Select, useClipboard, useToast,
-} from '@chakra-ui/react'
-import { FiActivity, FiRefreshCw, FiEye, FiSearch, FiCopy, FiCheck, FiUsers, FiDatabase } from 'react-icons/fi'
-import { getClubsWithPlayers, players } from '../data/players'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { getClubsWithPlayers, players as ROSTER } from '../data/players'
 import { callApiFootball, guessSquadMatch } from '../lib/apiFootball'
-import PageContainer from '../components/layout/PageContainer'
-import PageHeader from '../components/layout/PageHeader'
-import ConfirmDialog from '../components/ui/ConfirmDialog'
-import ClubCrest from '../components/clubs/ClubCrest'
-import { inputStyle } from '../components/ui/formStyles'
+import { useSyncAll } from '../lib/syncContext'
+import { nextScheduledSync } from '../lib/syncSchedule'
+import { useHomeData } from '../hooks/usePlayerStats'
+import { Crest, Face } from '../components/d/bits'
+import '../styles/d.css'
+import '../styles/pages/clubs.css'
+import '../styles/pages/sync.css'
 
-// ─── SINCRONIZACIÓN CON API-FOOTBALL ─────────────────────────────
-// 1. Estado de la cuenta (plan y consumo del día).
-// 2. Sincronizar a mano: "Probar" muestra qué escribiría sin guardar
-//    nada; "Sincronizar ahora" escribe en Firestore.
-// 3. Mapeo de IDs: busca el ID de cada club y jugador en la API para
-//    pegarlo en src/data/clubs.js y src/data/players.js.
+// ─── SINCRONIZACIÓN · S1 CENTRO ──────────────────────────────────
+// Arriba, cómo está todo. Después: sincronizar (primero ver qué
+// cambiaría sin guardar, después aplicar), consumo de la API y horario,
+// las últimas corridas hechas desde el panel, completar historial y los
+// IDs de API-Football que faltan, con la línea lista para pegar.
+// Todo pasa por la función de Netlify (callApiFootball): el panel no
+// conoce la API Key.
 
-function Card({ title, icon: Icon, children, right }) {
-  return (
-    <Box bg="brand.dark2" border="1px solid" borderColor="brand.brownDark" borderRadius="lg" p={{ base: 4, md: 5 }} mb={5}>
-      <Flex align="center" justify="space-between" gap={3} mb={4} wrap="wrap">
-        <HStack spacing={2}>
-          {Icon && <Box color="brand.orange"><Icon size={16} /></Box>}
-          <Text fontFamily="mono" fontSize="sm" color="white" textTransform="uppercase" letterSpacing="widest">
-            {title}
-          </Text>
-        </HStack>
-        {right}
-      </Flex>
-      {children}
-    </Box>
-  )
-}
-
-const btn = {
-  fontFamily: 'mono', fontSize: 'xs', letterSpacing: 'widest', textTransform: 'uppercase', size: 'sm',
-}
-
-function CopyId({ value, label }) {
-  const { hasCopied, onCopy } = useClipboard(String(value))
-  return (
-    <Button {...btn} variant="outline" color="brand.amber" borderColor="brand.brownDark"
-      leftIcon={hasCopied ? <FiCheck /> : <FiCopy />} onClick={onCopy}
-      _hover={{ bg: 'brand.brownLight' }}>
-      {hasCopied ? 'Copiado' : label}
-    </Button>
-  )
-}
-
-function useApiAction() {
-  const [loading, setLoading] = useState(false)
-  const [data, setData] = useState(null)
-  const toast = useToast()
-  const run = async (...args) => {
-    setLoading(true)
-    try {
-      const res = await callApiFootball(...args)
-      setData(res)
-      return res
-    } catch (err) {
-      toast({ title: 'API-Football', description: err.message, status: 'error', duration: 6000, isClosable: true })
-      return null
-    } finally {
-      setLoading(false)
-    }
-  }
-  return { loading, data, run }
-}
-
-// ── Estado ──
-function StatusCard() {
-  const { loading, data, run } = useApiAction()
-  return (
-    <Card
-      title="Estado de la cuenta" icon={FiActivity}
-      right={<Button {...btn} bg="brand.amber" color="brand.brown" isLoading={loading} onClick={() => run('status')}>Verificar conexión</Button>}
-    >
-      {!data ? (
-        <Text fontSize="sm" color="brand.gray">Consulta el plan y cuántos requests quedan hoy. No gasta cuota.</Text>
-      ) : (
-        <SimpleGrid columns={{ base: 1, sm: 3 }} spacing={3}>
-          <Stat label="Plan" value={data.plan || '—'} hint={data.active === false ? 'Suscripción inactiva' : data.endsAt ? `Vence ${data.endsAt.slice(0, 10)}` : null} />
-          <Stat label="Requests hoy" value={data.requests ? `${data.requests.current} / ${data.requests.limit_day}` : '—'} />
-          <Stat label="Cuenta" value={data.account?.firstname || data.account?.email || '—'} />
-        </SimpleGrid>
-      )}
-    </Card>
-  )
-}
-
-function Stat({ label, value, hint }) {
-  return (
-    <Box bg="brand.dark" borderRadius="md" p={3} border="1px solid" borderColor="brand.brownDark">
-      <Text fontFamily="mono" fontSize="9px" color="brand.gray" textTransform="uppercase" letterSpacing="widest">{label}</Text>
-      <Text fontFamily="heading" fontSize="2xl" color="white" lineHeight={1.1}>{value}</Text>
-      {hint && <Text fontSize="xs" color="brand.amber">{hint}</Text>}
-    </Box>
-  )
-}
-
-// ── Sincronizar ──
-// Sincroniza club por club (una llamada a la función por club) en vez
-// de todo junto: cada llamada termina en un par de segundos, lejos del
-// timeout de Netlify, y los requests a la API quedan espaciados.
-function SyncCard() {
-  const [loading, setLoading] = useState(false)
-  const [progress, setProgress] = useState(null)
-  const [data, setData] = useState(null)
-  const [confirm, setConfirm] = useState(false)
-  const toast = useToast()
-
-  const sync = async (dryRun) => {
-    setConfirm(false)
-    setLoading(true)
-    setData(null)
-    const all = getClubsWithPlayers()
-    const targets = all.filter((c) => c.apiTeamId)
-    const report = {
-      dryRun,
-      clubs: [],
-      clubsWithoutApiId: all.filter((c) => !c.apiTeamId).map((c) => c.name),
-      usage: { requestsUsed: 0, remainingToday: null },
-    }
-    try {
-      for (const [i, club] of targets.entries()) {
-        setProgress(`${club.name} (${i + 1}/${targets.length})`)
-        try {
-          const res = await callApiFootball('sync', { club: club.id, ...(dryRun ? { dryRun: 1 } : {}) }, { method: 'POST' })
-          report.clubs.push(...res.clubs)
-          report.usage.requestsUsed += res.usage?.requestsUsed || 0
-          if (res.usage?.remainingToday != null) report.usage.remainingToday = res.usage.remainingToday
-        } catch (err) {
-          report.clubs.push({ clubId: club.id, club: club.name, error: err.message })
-        }
-        setData({ ...report, clubs: [...report.clubs] })
-      }
-      const failed = report.clubs.filter((c) => c.error).length
-      toast({
-        title: failed ? `Terminó con ${failed} club(es) con error` : dryRun ? 'Prueba terminada' : 'Sincronización terminada',
-        status: failed ? 'warning' : 'success',
-        duration: 4000,
-      })
-    } finally {
-      setLoading(false)
-      setProgress(null)
-    }
-  }
-
-  return (
-    <Card
-      title="Sincronizar" icon={FiRefreshCw}
-      right={
-        <HStack>
-          <Button {...btn} variant="outline" color="brand.amber" borderColor="brand.brownDark" leftIcon={<FiEye />}
-            isLoading={loading} onClick={() => sync(true)} _hover={{ bg: 'brand.brownLight' }}>
-            Probar sin guardar
-          </Button>
-          <Button {...btn} bg="brand.orange" color="brand.brown" leftIcon={<FiRefreshCw />}
-            isDisabled={loading} onClick={() => setConfirm(true)} _hover={{ bg: 'brand.orangeDark', color: 'white' }}>
-            Sincronizar ahora
-          </Button>
-        </HStack>
-      }
-    >
-      <Text fontSize="sm" color="brand.gray" mb={data ? 4 : 0}>
-        Corre sola de lunes a viernes a las 06:00 y los sábados y domingos a las 06:00 y 18:00 (hora de Argentina). Desde acá la podés forzar, o probar primero para ver qué cambiaría sin tocar las landings.
-        Los partidos marcados con <b>Bloquear</b> nunca se pisan.
-      </Text>
-
-      {loading && (
-        <HStack mb={3}>
-          <Spinner color="brand.amber" size="sm" />
-          <Text fontSize="sm" color="brand.gray">{progress}</Text>
-        </HStack>
-      )}
-      {data && <SyncReport report={data} />}
-
-      <ConfirmDialog
-        isOpen={confirm} onClose={() => setConfirm(false)} onConfirm={() => sync(false)}
-        tone="brand" confirmLabel="Sincronizar"
-        title="¿Sincronizar todos los clubes?"
-        description="Se actualizan el último resultado, el próximo partido y las estadísticas de los clubes que tengan ID de API-Football. Lo que esté bloqueado no se toca."
-      />
-    </Card>
-  )
-}
-
-function SyncReport({ report }) {
-  return (
-    <VStack align="stretch" spacing={2}>
-      <Text fontFamily="mono" fontSize="10px" color="brand.amber" textTransform="uppercase" letterSpacing="widest">
-        {report.dryRun ? 'Prueba: no se guardó nada' : 'Guardado'} · {report.usage?.requestsUsed ?? 0} requests usados
-        {report.usage?.remainingToday != null && ` · quedan ${report.usage.remainingToday} hoy`}
-      </Text>
-      {report.clubs.map((c) => (
-        <Box key={c.clubId} bg="brand.dark" borderRadius="md" p={3} border="1px solid" borderColor={c.error ? 'brand.rec' : 'brand.brownDark'}>
-          <Text fontFamily="mono" fontSize="sm" color="white" textTransform="uppercase" letterSpacing="wider">{c.club}</Text>
-          {c.error ? (
-            <Text fontSize="sm" color="brand.rec">{c.error}</Text>
-          ) : (
-            <Box fontSize="sm" color="brand.gray">
-              <Text>Último: {c.last || 'sin partido terminado'}</Text>
-              <Text>Próximo: {c.next || 'sin partido programado'}</Text>
-              <Text>Estadísticas: {c.stats}</Text>
-              {c.season && <Text>Temporada: {c.season}</Text>}
-              {c.seasonAdjusted?.length > 0 && (
-                <Text color="brand.amber">Completado con el historial: {c.seasonAdjusted.join(', ')}</Text>
-              )}
-              <Text>{c.writes.length ? `${c.writes.length} documento(s) ${report.dryRun ? 'para escribir' : 'escritos'}` : 'Sin cambios'}</Text>
-              {c.skippedLocked.length > 0 && <Text color="brand.amber">Bloqueados: {c.skippedLocked.join(', ')}</Text>}
-            </Box>
-          )}
-        </Box>
-      ))}
-      {report.clubsWithoutApiId?.length > 0 && (
-        <Text fontSize="xs" color="brand.gray">Sin ID de API-Football (no se sincronizan): {report.clubsWithoutApiId.join(', ')}</Text>
-      )}
-    </VStack>
-  )
-}
-
-// ── Completar historial ──
-// La sincronización sólo suma el partido nuevo a stats/history_{año}.
-// Esto trae lo anterior: club por club, en tandas de pocos partidos
-// (cada tanda es una llamada corta a la función), hasta que no quede
-// ninguno. Lo ya guardado no se vuelve a pedir, así que se puede cortar
-// y retomar sin gastar de más.
+const fmt = (n) => Number(n || 0).toLocaleString('es-AR')
+const N = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const THIS_YEAR = new Date().getFullYear()
 const MAX_ROUNDS_PER_CLUB = 25
+const REQ_PER_CLUB = 3 // fixtures last + next + estadísticas, más o menos
+const RUNS_KEY = 'led_sync_runs'
+const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
-function HistoryCard() {
-  const toast = useToast()
+const hhmm = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
+function whenLabel(d) {
+  if (!d) return '—'
+  const ar = (x) => x.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const now = new Date()
+  const tom = new Date(now.getTime() + 864e5)
+  const yes = new Date(now.getTime() - 864e5)
+  const day = ar(d) === ar(now) ? 'hoy' : ar(d) === ar(tom) ? 'mañana' : ar(d) === ar(yes) ? 'ayer'
+    : d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' })
+  return `${day} ${hhmm(d)}`
+}
+
+const loadRuns = () => { try { return JSON.parse(localStorage.getItem(RUNS_KEY)) || [] } catch { return [] } }
+const saveRun = (run) => { const all = [run, ...loadRuns()].slice(0, 12); try { localStorage.setItem(RUNS_KEY, JSON.stringify(all)) } catch { /* sin espacio */ } return all }
+
+let toastTimer
+function useToast() {
+  const [msg, setMsg] = useState(null)
+  const show = (m) => { setMsg(m); clearTimeout(toastTimer); toastTimer = setTimeout(() => setMsg(null), 3800) }
+  const node = msg ? <div className="ctoast show" role="status"><span>{msg}</span></div> : null
+  return [show, node]
+}
+
+// ─── Consumo de la API ───
+function Quota({ status, extra = 0 }) {
+  const r = status?.requests
+  if (!r) return <div className="qm"><span className="hint">{status === null ? 'Consultando el consumo…' : 'No se pudo leer el consumo de hoy.'}</span></div>
+  const used = Number(r.current) || 0
+  const limit = Number(r.limit_day) || 1
+  const pu = Math.min(100, (used / limit) * 100)
+  const pe = (extra / limit) * 100
+  const left = Math.max(0, limit - used)
+  return (
+    <div className="qm">
+      <div className="qh"><span><b>{fmt(left)}</b> consultas libres hoy</span><span className="hint">{fmt(used)} de {fmt(limit)} usadas{status.plan ? ` · plan ${status.plan}` : ''}</span></div>
+      <div className="qb"><i style={{ width: `${pu}%` }} />{extra > 0 && <i className="ex" style={{ left: `${pu}%`, width: `${Math.min(100 - pu, Math.max(pe, 0.6))}%` }} />}</div>
+      {extra > 0 && (
+        <div className="hint">Esto usaría unas <b style={{ color: extra > left ? 'var(--bad)' : 'var(--or)' }}>{fmt(extra)}</b>{extra > left ? ': no alcanzan las de hoy, conviene elegir menos clubes.' : ': alcanzan de sobra.'}</div>
+      )}
+      {status.active === false && <div className="hint cs-bad">La suscripción figura inactiva.</div>}
+    </div>
+  )
+}
+
+// ─── Horario de la semana (hora de Argentina) ───
+function Schedule() {
+  const now = new Date()
+  const next = nextScheduledSync(now)
+  const days = Array.from({ length: 6 }, (_, k) => {
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + k))
+    const wk = day.getUTCDay() === 0 || day.getUTCDay() === 6
+    const runs = (wk ? [9, 21] : [9]).map((h) => new Date(day.getTime() + h * 36e5))
+    return { label: k === 0 ? 'Hoy' : `${DAYS[day.getUTCDay()]} ${day.getUTCDate()}`, runs }
+  })
+  return (
+    <>
+      <div className="sch">
+        {days.map((d) => (
+          <div key={d.label} className={d.runs.some((t) => next && t.getTime() === next.getTime()) ? 'nx' : ''}>
+            <small>{d.label}</small>
+            {d.runs.map((t) => <span key={t.getTime()} className={t < now ? 'hecha' : ''}>{hhmm(t)}</span>)}
+          </div>
+        ))}
+      </div>
+      <p className="hint" style={{ margin: '8px 0 0' }}>Corre sola de lunes a viernes a las 06:00, y sábados y domingos a las 06:00 y 18:00 (hora de Argentina). Lo bloqueado nunca se pisa.</p>
+    </>
+  )
+}
+
+// ─── Una fila del informe de sincronización ───
+function SyncRow({ club, res, now }) {
+  let body = <span className="hint">En espera</span>
+  if (now) body = <><span className="spin" /><span className="hint">Consultando…</span></>
+  else if (res?.error) body = <span className="cs-bad"><b>Error.</b> {res.error}</span>
+  else if (res && !res.writes?.length) {
+    body = <span className="hint">Sin cambios · {res.last ? `último: ${res.last}` : 'sin partido terminado'}{res.skippedLocked?.length ? ` · bloqueado, no se toca: ${res.skippedLocked.join(', ')}` : ''}</span>
+  } else if (res) {
+    const lines = [
+      ['Último', res.last || 'sin partido terminado'],
+      ['Próximo', res.next || 'sin partido programado'],
+      ['Estadísticas', res.stats],
+      res.season && ['Temporada', res.season],
+      res.seasonAdjusted?.length && ['Completado', res.seasonAdjusted.join(', ')],
+    ].filter(Boolean)
+    body = (
+      <ul className="dif">
+        {lines.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}
+        <li><b>{res.writes?.length ? 'Cambios' : 'Sin cambios'}</b>
+          <small>{res.writes?.length ? N(res.writes.length, 'documento', 'documentos') : 'Todo seguía igual'}{res.skippedLocked?.length ? ` · bloqueado, no se toca: ${res.skippedLocked.join(', ')}` : ''}</small></li>
+      </ul>
+    )
+  }
+  return (
+    <div className={`sr${res?.error ? ' err' : ''}${res?.writes?.length ? ' chg' : ''}`}>
+      <div className="cn"><Crest club={club} /><b>{club.name}</b></div>
+      <div className="rs">{body}</div>
+    </div>
+  )
+}
+
+// ─── Sincronizar: ver qué cambiaría → aplicar ───
+function Runner({ status, onDone, toast }) {
+  const all = useMemo(() => getClubsWithPlayers(), [])
+  const sync = useMemo(() => all.filter((c) => c.apiTeamId), [all])
+  const skipped = all.filter((c) => !c.apiTeamId)
+  const global = useSyncAll()
+  const [sel, setSel] = useState(() => new Set(sync.map((c) => c.id)))
+  const [mode, setMode] = useState('idle') // idle | running | preview | done
+  const [dry, setDry] = useState(true)
+  const [sure, setSure] = useState(false)
+  const [i, setI] = useState(-1)
+  const [results, setResults] = useState({})
+  const [used, setUsed] = useState(0)
+  const stop = useRef(false)
+  const targets = sync.filter((c) => sel.has(c.id))
+  const list = mode === 'idle' ? [] : targets
+  const changes = list.reduce((a, c) => a + (results[c.id]?.writes?.length || 0), 0)
+  const errors = list.filter((c) => results[c.id]?.error)
+
+  const go = async (isDry, only) => {
+    const T = only || targets
+    stop.current = false
+    setDry(isDry); setSure(false); setMode('running'); setI(0); setUsed(0)
+    if (!only) setResults({})
+    let req = 0
+    const out = {}
+    for (const [k, club] of T.entries()) {
+      if (stop.current) { setMode('idle'); toast('Frenado: lo que ya corrió quedó hecho'); return }
+      setI(targets.indexOf(club))
+      try {
+        const res = await callApiFootball('sync', { club: club.id, ...(isDry ? { dryRun: 1 } : {}) }, { method: 'POST' })
+        req += res.usage?.requestsUsed || 0
+        out[club.id] = (res.clubs || []).find((c) => c.clubId === club.id) || res.clubs?.[0] || { writes: [], stats: 'sin datos' }
+      } catch (err) {
+        out[club.id] = { error: err.message }
+      }
+      setResults((r) => ({ ...r, [club.id]: out[club.id] }))
+      if (k === T.length - 1) setI(targets.length)
+    }
+    setUsed(req)
+    setMode(isDry ? 'preview' : 'done')
+    if (!isDry) {
+      const n = Object.values(out).reduce((a, r) => a + (r.writes?.length || 0), 0)
+      const errs = Object.entries(out).filter(([, r]) => r.error)
+      onDone(saveRun({
+        at: new Date().toISOString(), clubs: T.length, req, changes: n, errors: errs.length,
+        detail: Object.entries(out).filter(([, r]) => r.error || r.writes?.length)
+          .map(([id, r]) => [all.find((c) => c.id === id)?.name || id, r.error ? `Error: ${r.error}` : `${N(r.writes.length, 'documento', 'documentos')} · ${r.last || ''}`]),
+      }))
+    }
+  }
+
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const busy = global.running
+
+  let head
+  if (mode === 'idle') {
+    head = (
+      <>
+        <div className="rh"><div><h3 className="t">¿Qué querés hacer?</h3><p className="hint">Primero mirá qué cambiaría: no toca ninguna landing. Si te gusta, lo aplicás con un toque.</p></div></div>
+        {busy && <p className="warnl">Hay una sincronización corriendo desde el menú ({global.progress}). Esperá a que termine.</p>}
+        <div className="choices">
+          <button type="button" className="ch rec" disabled={busy || !targets.length} onClick={() => go(true)}>
+            <b>Ver qué cambiaría</b><span>Recomendado · no guarda nada · {N(targets.length, 'club', 'clubes')}</span>
+          </button>
+          <button type="button" className={`ch${sure ? ' sure' : ''}`} disabled={busy || !targets.length} onClick={() => (sure ? go(false) : setSure(true))}>
+            {sure ? <><b>¿Seguro? Tocá de nuevo</b><span>Se guarda en {N(targets.length, 'club', 'clubes')} sin ver antes los cambios</span></>
+              : <><b>Sincronizar ahora</b><span>Guarda directo en las landings</span></>}
+          </button>
+        </div>
+        <details className="pick">
+          <summary>Elegir clubes ({targets.length} de {sync.length})</summary>
+          <div className="pk">
+            {sync.map((c) => <label key={c.id}><input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c.id)} /><Crest club={c} />{c.name}</label>)}
+          </div>
+        </details>
+        <Quota status={status} extra={targets.length * REQ_PER_CLUB} />
+      </>
+    )
+  } else if (mode === 'running') {
+    const k = Math.min(i + 1, targets.length)
+    head = (
+      <>
+        <div className="rh"><div><h3 className="t">{dry ? 'Probando' : 'Sincronizando'}… {k} de {targets.length}</h3><p className="hint">{dry ? 'No se guarda nada todavía.' : 'Podés seguir usando el panel, pero dejá esta pestaña abierta.'}</p></div>
+          <button type="button" className="btn o" onClick={() => { stop.current = true }}>Frenar</button></div>
+        <div className="pb"><i style={{ width: `${(Math.max(0, i) / targets.length) * 100}%` }} /></div>
+      </>
+    )
+  } else if (mode === 'preview') {
+    head = (
+      <div className="rh ok"><div><h3 className="t">{changes ? `${N(changes, 'cambio', 'cambios')} para aplicar` : 'No hay nada para cambiar'}</h3>
+        <p className="hint">Prueba terminada: todavía no se guardó nada. Se usaron {fmt(used)} consultas.{errors.length ? ` ${N(errors.length, 'club', 'clubes')} con error: se puede reintentar.` : ''}</p></div>
+        <div className="ok2">{changes > 0 && <button type="button" className="btn" onClick={() => go(false)}>Aplicar {changes === 1 ? 'este cambio' : `estos ${changes} cambios`}</button>}
+          <button type="button" className="btn o" onClick={() => setMode('idle')}>Volver</button></div></div>
+    )
+  } else {
+    head = (
+      <div className="rh ok"><div><h3 className="t">✓ Listo: {N(changes, 'cambio guardado', 'cambios guardados')}</h3><p className="hint">{changes ? 'Las landings ya muestran lo nuevo.' : 'Todo seguía igual.'} Se usaron {fmt(used)} consultas.</p></div>
+        <div className="ok2">{errors.length > 0 && <button type="button" className="btn" onClick={() => go(false, errors)}>Reintentar {errors.length === 1 ? errors[0].name : `los ${errors.length}`}</button>}
+          <button type="button" className="btn o" onClick={() => setMode('idle')}>Cerrar</button></div></div>
+    )
+  }
+
+  return (
+    <div>
+      {head}
+      {mode !== 'idle' && <div className="srs">{list.map((c, k) => <SyncRow key={c.id} club={c} res={results[c.id]} now={mode === 'running' && k === i && !results[c.id]} />)}</div>}
+      {mode !== 'idle' && skipped.length > 0 && (
+        <p className="hint" style={{ marginTop: 10 }}>No se sincronizan (sin ID de API): {skipped.map((c) => c.name).join(', ')}. <a href="#ids" className="lk">Cargarles el ID</a></p>
+      )}
+    </div>
+  )
+}
+
+// ─── Corridas hechas desde el panel ───
+function Runs({ runs, lastAuto }) {
+  return (
+    <>
+      <ol className="runs">
+        {lastAuto && (
+          <li><div className="sum"><i className="auto" /><span className="w"><b>{whenLabel(lastAuto)}</b><small>Última escritura de la sincronización automática en las landings</small></span><span className="n hint">Automática</span></div></li>
+        )}
+        {runs.slice(0, 6).map((r) => (
+          <li key={r.at} className={r.errors ? 'er' : ''}>
+            <details>
+              <summary><i className="manual" /><span className="w"><b>{whenLabel(new Date(r.at))}</b><small>A mano · {N(r.clubs, 'club', 'clubes')} · {fmt(r.req)} consultas</small></span>
+                <span className="n">{r.changes ? <><b>{r.changes}</b> {r.changes === 1 ? 'cambio' : 'cambios'}</> : <span className="hint">Sin cambios</span>}{r.errors > 0 && <em className="cs-bad">{N(r.errors, 'error', 'errores')}</em>}</span></summary>
+              {r.detail?.length ? <ul>{r.detail.map(([c, t]) => <li key={c}><b>{c}</b> {t}</li>)}</ul> : <p className="hint" style={{ margin: '0 0 10px 24px' }}>Todo seguía igual: no se escribió nada.</p>}
+            </details>
+          </li>
+        ))}
+      </ol>
+      {!runs.length && !lastAuto && <p className="hint" style={{ padding: '14px 0' }}>Todavía no hay corridas para mostrar.</p>}
+      <p className="hint" style={{ padding: '10px 0 14px', margin: 0 }}>Las corridas a mano quedan guardadas en este navegador.</p>
+    </>
+  )
+}
+
+// ─── Completar historial ───
+function History({ status, toast }) {
+  const clubs = useMemo(() => getClubsWithPlayers().filter((c) => c.apiTeamId && c.players.some((p) => p.apiPlayerId)), [])
+  const statPlayers = useMemo(() => ROSTER.filter((p) => p.apiPlayerId), [])
   const [season, setSeason] = useState(THIS_YEAR)
   const [from, setFrom] = useState(THIS_YEAR - 3)
-  const [running, setRunning] = useState(null) // 'history' | 'seasons'
-  const [progress, setProgress] = useState('')
-  const [log, setLog] = useState([])
-  const [confirm, setConfirm] = useState(null)
-
-  const clubs = getClubsWithPlayers().filter((c) => c.apiTeamId && c.players.some((p) => p.apiPlayerId))
-  const statPlayers = players.filter((p) => p.apiPlayerId)
+  const [run, setRun] = useState(null) // 'h' | 's'
+  const [cur, setCur] = useState('')
+  const [hist, setHist] = useState({}) // clubId → {total, remaining, withoutData, error, doing}
+  const [seas, setSeas] = useState({ i: 0, done: [] })
+  const [sure, setSure] = useState(null)
+  const yrs = THIS_YEAR - from
+  const left = status?.requests ? Math.max(0, status.requests.limit_day - status.requests.current) : null
 
   const runHistory = async () => {
-    setConfirm(null)
-    setRunning('history')
-    setLog([])
-    let requests = 0
-    try {
-      for (const [i, club] of clubs.entries()) {
-        let line = { club: club.name }
-        for (let round = 0; round < MAX_ROUNDS_PER_CLUB; round++) {
-          setProgress(`${club.name} (${i + 1}/${clubs.length})${round ? ` · tanda ${round + 1}` : ''}`)
-          try {
-            const res = await callApiFootball('history', { club: club.id, season }, { method: 'POST' })
-            requests += res.usage?.requestsUsed || 0
-            line = { club: club.name, total: res.total, remaining: res.remaining, withoutData: (line.withoutData || 0) + (res.withoutData || 0) }
-            if (!res.remaining) break
-          } catch (err) {
-            line = { ...line, error: err.message }
-            break
-          }
-        }
-        setLog((prev) => [...prev, line])
+    setSure(null); setRun('h'); setHist({})
+    let req = 0
+    for (const club of clubs) {
+      let line = { doing: true }
+      setHist((h) => ({ ...h, [club.id]: line }))
+      for (let round = 0; round < MAX_ROUNDS_PER_CLUB; round++) {
+        setCur(`${club.name}${round ? ` · tanda ${round + 1}` : ''}`)
+        try {
+          const res = await callApiFootball('history', { club: club.id, season }, { method: 'POST' })
+          req += res.usage?.requestsUsed || 0
+          line = { doing: true, total: res.total, remaining: res.remaining, withoutData: (line.withoutData || 0) + (res.withoutData || 0) }
+          setHist((h) => ({ ...h, [club.id]: line }))
+          if (!res.remaining) break
+        } catch (err) { line = { ...line, error: err.message }; break }
       }
-      toast({ title: `Historial ${season} listo`, description: `${requests} requests usados`, status: 'success', duration: 5000 })
-    } finally {
-      setRunning(null)
-      setProgress('')
+      setHist((h) => ({ ...h, [club.id]: { ...line, doing: false } }))
     }
+    setRun(null); setCur('')
+    toast(`✓ Historial ${season} listo · ${fmt(req)} consultas`)
   }
 
   const runSeasons = async () => {
-    setConfirm(null)
-    setRunning('seasons')
-    setLog([])
-    const years = Array.from({ length: THIS_YEAR - from }, (_, k) => THIS_YEAR - 1 - k)
-    try {
-      for (const [i, p] of statPlayers.entries()) {
-        const found = []
-        let error = null
-        for (const y of years) {
-          setProgress(`${p.name} (${i + 1}/${statPlayers.length}) · ${y}`)
-          try {
-            const res = await callApiFootball('season', { player: p.slug, season: y }, { method: 'POST' })
-            if (res.found) found.push(y)
-          } catch (err) {
-            error = err.message
-            break
-          }
-        }
-        setLog((prev) => [...prev, { club: p.name, years: found, error }])
+    setSure(null); setRun('s'); setSeas({ i: 0, done: [] })
+    const years = Array.from({ length: yrs }, (_, k) => THIS_YEAR - 1 - k)
+    for (const [i, p] of statPlayers.entries()) {
+      const found = []
+      let error = null
+      for (const y of years) {
+        setCur(`${p.name} · ${y}`)
+        try { const res = await callApiFootball('season', { player: p.slug, season: y }, { method: 'POST' }); if (res.found) found.push(y) } catch (err) { error = err.message; break }
       }
-      toast({ title: 'Temporadas anteriores listas', status: 'success', duration: 4000 })
-    } finally {
-      setRunning(null)
-      setProgress('')
+      setSeas((s) => ({ i: i + 1, done: [...s.done, { name: p.name, found, error }] }))
     }
+    setRun(null); setCur('')
+    toast('✓ Temporadas anteriores listas')
   }
 
-  const yearOptions = [THIS_YEAR, THIS_YEAR - 1, THIS_YEAR - 2]
-
   return (
-    <Card title="Completar historial" icon={FiDatabase}>
-      <Text fontSize="sm" color="brand.gray" mb={4}>
-        Los partidos nuevos y los totales del año se guardan solos. Esto completa lo anterior para la ficha de cada
-        jugador y la sección Estadísticas. No toca nada de lo que leen las landings.
-      </Text>
+    <div className="jobs">
+      <article className="job">
+        <header><h3 className="t">Partidos de la temporada</h3>
+          <div className="seg">{[THIS_YEAR, THIS_YEAR - 1, THIS_YEAR - 2].map((y) => <button key={y} type="button" aria-pressed={season === y} disabled={Boolean(run)} onClick={() => setSeason(y)}>{y}</button>)}</div></header>
+        <p>Trae los partidos que faltan para la ficha de cada jugador y Estadísticas. Lo que ya está no se vuelve a pedir: se puede cortar y retomar. Usa el club actual del jugador.</p>
+        <div className="hl">
+          {clubs.map((c) => {
+            const h = hist[c.id]
+            const tot = (h?.total || 0) + (h?.remaining || 0)
+            const pc = h ? (h.remaining ? ((h.total || 0) / tot) * 100 : 100) : 0
+            const txt = !h ? '—' : h.error ? 'error' : h.doing ? null : h.remaining ? `faltan ${h.remaining}` : h.total ? `✓ ${h.total} partidos` : 'sin partidos'
+            return (
+              <div key={c.id} title={h?.error || ''}><Crest club={c} /><span>{c.name}</span><div className="pb sm"><i style={{ width: `${pc}%` }} /></div>
+                <small className={h?.error ? 'cs-bad' : ''}>{txt ?? <span className="spin" />}</small></div>
+            )
+          })}
+        </div>
+        <footer>
+          <span className="hint">{run === 'h' ? `${cur}…` : `${N(clubs.length, 'club', 'clubes')} · la primera vez, unas ${fmt(clubs.length * 45)} consultas; después, sólo lo que falte`}</span>
+          {sure === 'h'
+            ? <span className="ok2"><button type="button" className="btn" onClick={runHistory}>Sí, completar {season}</button><button type="button" className="btn o" onClick={() => setSure(null)}>No</button></span>
+            : <button type="button" className="btn" disabled={Boolean(run)} onClick={() => setSure('h')}>{run === 'h' ? 'Completando…' : 'Completar lo que falta'}</button>}
+        </footer>
+      </article>
 
-      <VStack align="stretch" spacing={3}>
-        <Flex gap={3} align="center" wrap="wrap" bg="brand.dark" borderRadius="md" p={3} border="1px solid" borderColor="brand.brownDark">
-          <Box flex={1} minW="220px">
-            <Text fontFamily="mono" fontSize="sm" color="white" textTransform="uppercase" letterSpacing="wider">Partidos de la temporada</Text>
-            <Text fontSize="xs" color="brand.gray">
-              {clubs.length} clubes · ~1 request por partido del club (unos 40 a 50 por club). Se usa el club actual del
-              jugador: si cambió de club en el año, los partidos con el anterior no se traen.
-            </Text>
-          </Box>
-          <Select {...inputStyle} h="32px" size="sm" w="110px" value={season} onChange={(e) => setSeason(Number(e.target.value))}>
-            {yearOptions.map((y) => <option key={y} value={y} style={{ background: '#1E1B19' }}>{y}</option>)}
-          </Select>
-          <Button {...btn} bg="brand.orange" color="brand.brown" isLoading={running === 'history'} isDisabled={Boolean(running)}
-            onClick={() => setConfirm('history')} _hover={{ bg: 'brand.orangeDark', color: 'white' }}>
-            Completar partidos
-          </Button>
-        </Flex>
-
-        <Flex gap={3} align="center" wrap="wrap" bg="brand.dark" borderRadius="md" p={3} border="1px solid" borderColor="brand.brownDark">
-          <Box flex={1} minW="220px">
-            <Text fontFamily="mono" fontSize="sm" color="white" textTransform="uppercase" letterSpacing="wider">Temporadas anteriores</Text>
-            <Text fontSize="xs" color="brand.gray">
-              Totales por año de {statPlayers.length} jugadores, con todos los clubes por los que pasaron · 1 request por jugador por año.
-            </Text>
-          </Box>
-          <Select {...inputStyle} h="32px" size="sm" w="130px" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5].map((k) => (
-              <option key={k} value={THIS_YEAR - k} style={{ background: '#1E1B19' }}>Desde {THIS_YEAR - k}</option>
-            ))}
-          </Select>
-          <Button {...btn} bg="brand.amber" color="brand.brown" isLoading={running === 'seasons'} isDisabled={Boolean(running)}
-            onClick={() => setConfirm('seasons')}>
-            Traer temporadas
-          </Button>
-        </Flex>
-      </VStack>
-
-      {running && (
-        <HStack mt={4}>
-          <Spinner color="brand.amber" size="sm" />
-          <Text fontSize="sm" color="brand.gray">{progress}</Text>
-        </HStack>
-      )}
-      {log.length > 0 && (
-        <VStack align="stretch" spacing={1} mt={4} fontSize="sm">
-          {log.map((l) => (
-            <Flex key={l.club} gap={2}>
-              <Text color="white" minW="160px">{l.club}</Text>
-              {l.error ? <Text color="brand.rec">{l.error}</Text>
-                : l.years ? <Text color="brand.gray">{l.years.length ? l.years.join(', ') : 'sin datos en esos años'}</Text>
-                  : (
-                    <Text color="brand.gray">
-                      {l.total ?? 0} partidos{l.remaining ? ` · faltan ${l.remaining} (volvé a correrlo)` : ' · completo'}
-                      {l.withoutData ? ` · ${l.withoutData} sin datos en la API` : ''}
-                    </Text>
-                  )}
-            </Flex>
-          ))}
-        </VStack>
-      )}
-
-      <ConfirmDialog
-        isOpen={confirm === 'history'} onClose={() => setConfirm(null)} onConfirm={runHistory}
-        tone="brand" confirmLabel="Completar"
-        title={`¿Completar los partidos de ${season}?`}
-        description={`Se piden a API-Football los partidos que falten de ${clubs.length} clubes, en tandas cortas. La primera vez son unos ${clubs.length * 45} requests; después, sólo los que falten. Puede tardar varios minutos: dejá esta pestaña abierta.`}
-      />
-      <ConfirmDialog
-        isOpen={confirm === 'seasons'} onClose={() => setConfirm(null)} onConfirm={runSeasons}
-        tone="brand" confirmLabel="Traer"
-        title={`¿Traer temporadas ${from} a ${THIS_YEAR - 1}?`}
-        description={`Son ${statPlayers.length * (THIS_YEAR - from)} requests (${statPlayers.length} jugadores × ${THIS_YEAR - from} años).`}
-      />
-    </Card>
+      <article className="job">
+        <header><h3 className="t">Temporadas anteriores</h3>
+          <select className="sel" value={from} disabled={Boolean(run)} onChange={(e) => setFrom(Number(e.target.value))} aria-label="Desde qué año">
+            {[1, 2, 3, 4, 5].map((k) => <option key={k} value={THIS_YEAR - k}>Desde {THIS_YEAR - k}</option>)}
+          </select></header>
+        <p>Totales por año de cada jugador, con todos los clubes por los que pasó. Sirve para la tabla Temporadas de la ficha.</p>
+        <div className="calc"><b>{statPlayers.length}</b><span>jugadores</span><i>×</i><b>{yrs}</b><span>{yrs === 1 ? 'año' : 'años'}</span><i>=</i><b style={{ color: 'var(--or)' }}>{statPlayers.length * yrs}</b><span>consultas</span></div>
+        {(run === 's' || seas.done.length > 0) && (
+          <>
+            <div className="pb"><i style={{ width: `${(seas.i / statPlayers.length) * 100}%` }} /></div>
+            <p className="hint">{run === 's' ? `${cur}…` : `${seas.done.filter((d) => d.found.length).length} de ${seas.done.length} jugadores con datos${seas.done.some((d) => d.error) ? ` · ${seas.done.filter((d) => d.error).length} con error` : ''}`}</p>
+          </>
+        )}
+        <footer>
+          <span className="hint">{left !== null ? `Te quedan ${fmt(left)} hoy` : ''}</span>
+          {sure === 's'
+            ? <span className="ok2"><button type="button" className="btn" onClick={runSeasons}>Sí, traer</button><button type="button" className="btn o" onClick={() => setSure(null)}>No</button></span>
+            : <button type="button" className="btn o" disabled={Boolean(run) || !yrs} onClick={() => setSure('s')}>{run === 's' ? 'Trayendo…' : `Traer ${from} a ${THIS_YEAR - 1}`}</button>}
+        </footer>
+      </article>
+    </div>
   )
 }
 
-// Para cuando el apellido no coincide con el de la API (ej: el jugador
-// figura con otro apellido) o no aparece en el plantel (ej: reservas):
-// elegir a mano del plantel completo, o buscar por apellido en toda la
-// base de API-Football.
-function ManualPlayerPick({ player, squad }) {
+// ─── IDs de API-Football ───
+function useApi() {
+  const [loading, setLoading] = useState(false)
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  const run = async (...args) => {
+    setLoading(true); setError('')
+    try { const r = await callApiFootball(...args); setData(r); return r } catch (err) { setError(err.message); return null } finally { setLoading(false) }
+  }
+  return { loading, data, error, run }
+}
+
+function ClubIdCard({ club, picked, onPick }) {
+  const [q, setQ] = useState(club.name)
+  const s = useApi()
+  return (
+    <article className={`idc${picked ? ' done' : ''}`}>
+      <header><Crest club={club} /><div><b>{club.name}</b><small>Club · {club.country} · {N(club.players.length, 'jugador', 'jugadores')}</small></div>
+        <span className={`tag ${picked ? 's-auto' : 's-manual'}`}>{picked ? `ID ${picked}` : 'Falta el ID'}</span></header>
+      <form className="srch" onSubmit={(e) => { e.preventDefault(); s.run('teams', { q }) }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar club en API-Football" />
+        <button type="submit" className="btn o" disabled={s.loading}>{s.loading ? <span className="spin" /> : 'Buscar'}</button>
+      </form>
+      {s.error && <p className="hint cs-bad">{s.error}</p>}
+      {s.data?.results && (
+        <ul className="rl">
+          {!s.data.results.length && <li><span className="hint">Sin resultados. Probá con otro nombre.</span></li>}
+          {s.data.results.slice(0, 8).map((t, k) => (
+            <li key={t.id} className={k === 0 ? 'best' : ''}>
+              <span>{t.logo && <img src={t.logo} alt="" />}<b>{t.name}</b> <small>{t.country}{t.venue ? ` · ${t.venue}` : ''} · ID {t.id}</small></span>
+              <button type="button" className={`btn${k === 0 ? '' : ' o'}`} onClick={() => onPick(t.id)}>Es este</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  )
+}
+
+function PlayerIdCard({ player, picked, onPick }) {
   const words = player.name.split(/\s+/)
   const [q, setQ] = useState(words[words.length - 1])
-  const search = useApiAction()
-  const [picked, setPicked] = useState('')
-  const pickedPlayer = squad.find((p) => String(p.id) === picked)
-
+  const squad = useApi()
+  const s = useApi()
+  const guess = squad.data?.results ? guessSquadMatch(player.name, squad.data.results) : null
+  const squadList = squad.data?.results ? [...(guess ? [guess] : []), ...squad.data.results.filter((p) => p !== guess)] : null
   return (
-    <Box w="100%" pl={{ base: 0, md: '168px' }} pb={2}>
-      {squad.length > 0 && (
-        <HStack mb={2}>
-          <Select {...inputStyle} h="34px" size="sm" placeholder="Elegir del plantel…"
-            value={picked} onChange={(e) => setPicked(e.target.value)}>
-            {squad.map((p) => (
-              <option key={p.id} value={p.id} style={{ background: '#1E1B19' }}>
-                {p.name}{p.number ? ` #${p.number}` : ''}{p.position ? ` · ${p.position}` : ''}
-              </option>
-            ))}
-          </Select>
-          {pickedPlayer && <CopyId value={`apiPlayerId: ${pickedPlayer.id},`} label={`ID ${pickedPlayer.id}`} />}
-        </HStack>
+    <article className={`idc${picked ? ' done' : ''}`}>
+      <header><Face player={player} className="ph" /><div><b>{player.name}</b><small>Jugador · {player.club?.name || ''}{player.apiPlayerId ? ` · hoy ${player.apiPlayerId}` : ''}</small></div>
+        <span className={`tag ${picked ? 's-auto' : 's-manual'}`}>{picked ? `ID ${picked}` : player.apiPlayerId ? 'Cambiar' : 'Falta el ID'}</span></header>
+      {player.club?.apiTeamId ? (
+        <button type="button" className="btn o sm full" disabled={squad.loading} onClick={() => squad.run('squad', { team: player.club.apiTeamId })}>
+          {squad.loading ? <span className="spin" /> : `Buscar en el plantel de ${player.club.name}`}
+        </button>
+      ) : <p className="hint" style={{ margin: '0 0 8px' }}>Su club no está conectado, así que se busca por apellido en toda la API.</p>}
+      {squad.error && <p className="hint cs-bad">{squad.error}</p>}
+      {squadList && (
+        <ul className="rl">
+          {!guess && <li><span className="hint">No coincide con nadie del plantel: elegilo de la lista o buscalo por apellido.</span></li>}
+          {squadList.slice(0, guess ? 6 : 30).map((p) => (
+            <li key={p.id} className={p === guess ? 'best' : ''}>
+              <span><b>{p.name}</b> <small>{p.number ? `#${p.number} · ` : ''}{p.position || ''} · ID {p.id}</small>{p === guess && <em>Coincide</em>}</span>
+              <button type="button" className={`btn${p === guess ? '' : ' o'}`} onClick={() => onPick(p.id)}>Es él</button>
+            </li>
+          ))}
+        </ul>
       )}
-      <HStack mb={2}>
-        <Input {...inputStyle} h="34px" size="sm" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por apellido en toda la API" />
-        <Button {...btn} leftIcon={<FiSearch />} isLoading={search.loading}
-          onClick={() => search.run('players', { q })}>Buscar</Button>
-      </HStack>
-      {search.data?.results?.length === 0 && <Text fontSize="xs" color="brand.gray">Sin resultados con ese apellido.</Text>}
-      <VStack align="stretch" spacing={1}>
-        {search.data?.results?.slice(0, 15).map((r) => (
-          <Flex key={r.id} align="center" gap={2} fontSize="sm">
-            {r.photo && <Image src={r.photo} boxSize="22px" borderRadius="full" alt="" />}
-            <Text color="white" flex={1}>
-              {r.name} <Text as="span" color="brand.gray">· {r.nationality || '—'}{r.birth ? ` · ${r.birth}` : ''}</Text>
-            </Text>
-            <CopyId value={`apiPlayerId: ${r.id},`} label={`ID ${r.id}`} />
-          </Flex>
-        ))}
-      </VStack>
-    </Box>
+      <form className="srch" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); s.run('players', { q }) }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar jugador por apellido en API-Football" />
+        <button type="submit" className="btn o" disabled={s.loading}>{s.loading ? <span className="spin" /> : 'Buscar'}</button>
+      </form>
+      {s.error && <p className="hint cs-bad">{s.error}</p>}
+      {s.data?.results && (
+        <ul className="rl">
+          {!s.data.results.length && <li><span className="hint">Sin resultados con ese apellido.</span></li>}
+          {s.data.results.slice(0, 10).map((r) => (
+            <li key={r.id}>
+              <span>{r.photo && <img src={r.photo} alt="" />}<b>{r.name}</b> <small>{[r.nationality, r.birth, r.position].filter(Boolean).join(' · ')} · ID {r.id}</small></span>
+              <button type="button" className="btn o" onClick={() => onPick(r.id)}>Es él</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   )
 }
 
-function PlayerRow({ player: p, squad }) {
-  const match = guessSquadMatch(p.name, squad)
-  const [manual, setManual] = useState(false)
-
-  let status
-  if (p.apiPlayerId) {
-    status = <Badge colorScheme="green" fontFamily="mono">apiPlayerId {p.apiPlayerId}</Badge>
-  } else if (p.role === 'DT') {
-    status = <Text color="brand.gray" fontSize="xs">DT: no lleva estadísticas</Text>
-  } else if (match) {
-    status = (
-      <>
-        <Text color="brand.gray" flex={1}>→ sugerido: {match.name} #{match.number ?? '—'}</Text>
-        <CopyId value={`apiPlayerId: ${match.id},`} label={`ID ${match.id}`} />
-      </>
-    )
-  } else {
-    status = <Text color="brand.amber" fontSize="xs" flex={1}>No coincide con nadie del plantel</Text>
+function Ids({ toast }) {
+  const clubs = useMemo(() => getClubsWithPlayers(), [])
+  const byClub = useMemo(() => Object.fromEntries(clubs.map((c) => [c.id, c])), [clubs])
+  const roster = useMemo(() => ROSTER.map((p) => ({ ...p, club: byClub[p.clubId] })), [byClub])
+  const [picked, setPicked] = useState({})
+  const [extra, setExtra] = useState('')
+  const noClub = clubs.filter((c) => !c.apiTeamId)
+  const noPlayer = roster.filter((p) => !p.apiPlayerId && p.role !== 'DT')
+  const changeList = roster.filter((p) => p.apiPlayerId && p.role !== 'DT')
+  const extraPlayer = roster.find((p) => p.slug === extra)
+  const statable = roster.filter((p) => p.role !== 'DT')
+  const lines = [
+    ...clubs.filter((c) => picked[`c:${c.id}`]).map((c) => `// src/data/clubs.js → ${c.name}\napiTeamId: ${picked[`c:${c.id}`]},`),
+    ...roster.filter((p) => picked[`p:${p.slug}`]).map((p) => `// src/data/players.js → ${p.name}\napiPlayerId: ${picked[`p:${p.slug}`]},`),
+  ]
+  const pick = (k) => (id) => setPicked((s) => ({ ...s, [k]: id }))
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(lines.join('\n\n')); toast('✓ Copiado: pegalo en los archivos y hacé deploy') } catch { toast('No se pudo copiar: seleccioná el texto a mano') }
   }
 
-  // La búsqueda manual está siempre a mano (salvo DT): la sugerencia
-  // automática puede equivocarse, y un ID ya cargado puede estar mal.
-  const canPick = p.role !== 'DT'
-  const open = manual || (!p.apiPlayerId && !match && canPick)
-
   return (
-    <Flex align="center" gap={2} fontSize="sm" wrap="wrap">
-      <Text color="white" minW="160px">{p.name}</Text>
-      {status}
-      {canPick && !open && (
-        <Button {...btn} variant="ghost" color="brand.orange" onClick={() => setManual(true)}
-          _hover={{ bg: 'brand.orangeSoft' }}>
-          {p.apiPlayerId ? 'Cambiar' : 'No es él: buscar a mano'}
-        </Button>
-      )}
-      {open && <ManualPlayerPick player={p} squad={squad} />}
-    </Flex>
-  )
-}
-
-// ── Mapeo de IDs ──
-function ClubMapping({ club }) {
-  const [q, setQ] = useState(club.name)
-  const teams = useApiAction()
-  const squad = useApiAction()
-
-  return (
-    <Box bg="brand.dark" borderRadius="md" p={3} border="1px solid" borderColor="brand.brownDark">
-      <Flex align="center" gap={3} mb={3} wrap="wrap">
-        <ClubCrest club={club} size="36px" fontSize="xs" />
-        <Box flex={1} minW="140px">
-          <Text fontFamily="mono" fontSize="sm" color="white" textTransform="uppercase" letterSpacing="wider">{club.name}</Text>
-          <Text fontSize="xs" color="brand.gray">{club.country} · {club.players.length} jugador(es)</Text>
-        </Box>
-        {club.apiTeamId
-          ? <Badge colorScheme="green" fontFamily="mono">apiTeamId {club.apiTeamId}</Badge>
-          : <Badge colorScheme="orange" fontFamily="mono">Falta apiTeamId</Badge>}
-      </Flex>
-
-      {!club.apiTeamId && (
-        <>
-          <HStack mb={2}>
-            <Input {...inputStyle} h="34px" size="sm" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Button {...btn} leftIcon={<FiSearch />} isLoading={teams.loading} onClick={() => teams.run('teams', { q })}>Buscar</Button>
-          </HStack>
-          {teams.data?.results?.length === 0 && <Text fontSize="xs" color="brand.gray">Sin resultados. Probá con otro nombre.</Text>}
-          <VStack align="stretch" spacing={1}>
-            {teams.data?.results?.map((t) => (
-              <Flex key={t.id} align="center" gap={2} fontSize="sm">
-                <Image src={t.logo} boxSize="20px" alt="" />
-                <Text color="white" flex={1}>{t.name} <Text as="span" color="brand.gray">· {t.country}{t.venue ? ` · ${t.venue}` : ''}</Text></Text>
-                <CopyId value={`apiTeamId: ${t.id},`} label={`ID ${t.id}`} />
-              </Flex>
-            ))}
-          </VStack>
-        </>
-      )}
-
-      {club.apiTeamId && (
-        <>
-          <Button {...btn} variant="ghost" color="brand.orange" leftIcon={<FiUsers />} isLoading={squad.loading}
-            onClick={() => squad.run('squad', { team: club.apiTeamId })} _hover={{ bg: 'brand.orangeSoft' }}>
-            Buscar IDs de los jugadores en el plantel
-          </Button>
-          {squad.data && (
-            <VStack align="stretch" spacing={1} mt={2}>
-              {club.players.map((p) => (
-                <PlayerRow key={p.slug} player={p} squad={squad.data.results} />
-              ))}
-            </VStack>
-          )}
-        </>
-      )}
-    </Box>
+    <>
+      <div className="idsum">
+        <div><b>{clubs.length - noClub.length}<small>/{clubs.length}</small></b><span>clubes conectados</span></div>
+        <div><b>{statable.length - noPlayer.length}<small>/{statable.length}</small></b><span>jugadores conectados</span></div>
+        <div className="hint">Sin ID no hay sincronización: el club o el jugador se cargan a mano.</div>
+      </div>
+      {noClub.length + noPlayer.length === 0 && <p className="okl">✓ Todo está conectado con API-Football.</p>}
+      <div className="todo">
+        {noClub.map((c) => <ClubIdCard key={c.id} club={c} picked={picked[`c:${c.id}`]} onPick={pick(`c:${c.id}`)} />)}
+        {noPlayer.map((p) => <PlayerIdCard key={p.slug} player={p} picked={picked[`p:${p.slug}`]} onPick={pick(`p:${p.slug}`)} />)}
+        {extraPlayer && <PlayerIdCard key={extraPlayer.slug} player={extraPlayer} picked={picked[`p:${extraPlayer.slug}`]} onPick={pick(`p:${extraPlayer.slug}`)} />}
+      </div>
+      <div className="chg2">
+        <span className="hint">¿Un ID cargado está mal?</span>
+        <select className="sel" value={extra} onChange={(e) => setExtra(e.target.value)} aria-label="Revisar el ID de un jugador">
+          <option value="">Revisar el ID de un jugador…</option>
+          {changeList.map((p) => <option key={p.slug} value={p.slug}>{p.name} · {p.apiPlayerId}</option>)}
+        </select>
+      </div>
+      <div className={`paste${lines.length ? '' : ' off'}`}>
+        <header><h3 className="t">Para pegar en el código</h3><button type="button" className="btn" disabled={!lines.length} onClick={copy}>Copiar todo</button></header>
+        <pre>{lines.length ? lines.join('\n\n') : 'Elegí un resultado arriba y aparece acá la línea para pegar.'}</pre>
+        <p className="hint">Pegalo en los archivos indicados y hacé deploy: desde la próxima sincronización ya se actualizan solos.</p>
+      </div>
+    </>
   )
 }
 
 export default function SyncPage() {
-  const clubs = getClubsWithPlayers()
-  const mappedClubs = clubs.filter((c) => c.apiTeamId).length
+  const [status, setStatus] = useState(null)
+  const [runs, setRuns] = useState(loadRuns)
+  const [toast, toastNode] = useToast()
+  const global = useSyncAll()
+  const { rows } = useHomeData(runs[0]?.at || global.lastRunAt?.getTime())
+  const readStatus = () => callApiFootball('status').then(setStatus).catch(() => setStatus(false))
+  useEffect(() => { readStatus() }, [global.lastRunAt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Última vez que la sincronización escribió un partido en una landing.
+  const lastAuto = useMemo(() => {
+    let t = 0
+    rows.forEach(({ matches }) => ['last', 'next'].forEach((s) => { const m = matches?.[s]; if (m && m.source !== 'manual') t = Math.max(t, Date.parse(m.updated_at || '') || 0) }))
+    return t ? new Date(t) : null
+  }, [rows])
+  const lastPanel = runs[0] ? new Date(runs[0].at) : null
+  const last = [lastAuto, lastPanel, global.lastRunAt].filter(Boolean).sort((a, b) => b - a)[0]
+  const next = nextScheduledSync()
+  const errs = runs[0]?.errors || 0
+  const noApi = getClubsWithPlayers().filter((c) => !c.apiTeamId).length
 
   return (
-    <PageContainer maxW="900px">
-      <PageHeader eyebrow="API-Football" title="Sincronización" />
+    <div className="pg-sync dclubs">
+      <div className="head rv"><div><h1 className="t">Sincronización</h1><p>API-Football actualiza solo los partidos y las estadísticas. Acá ves cómo va y lo forzás si hace falta.</p></div></div>
+      <div className="box stbox rv">
+        <div className="stt">
+          {global.running
+            ? <span className="big run"><i className="dot" />Sincronizando</span>
+            : status === false ? <span className="big bad"><i className="dot" />Sin conexión con la API</span>
+              : errs ? <span className="big warn"><i className="dot" />{N(errs, 'club', 'clubes')} con error</span>
+                : <span className="big"><i className="dot" />Todo al día</span>}
+          <span>Última: <b>{whenLabel(last)}</b></span>
+          <span>Próxima: <b>{whenLabel(next)}</b> (automática)</span>
+          {noApi > 0 && <a href="#ids" className="lk">{N(noApi, 'club se carga', 'clubes se cargan')} a mano</a>}
+        </div>
+      </div>
 
-      <StatusCard />
-      <SyncCard />
-      <HistoryCard />
+      <div className="top2">
+        <section className="box"><div className="bh"><div><h2 className="t">Sincronizar</h2><p>Último resultado, próximo partido y estadísticas de cada club</p></div></div>
+          <Runner status={status} toast={toast} onDone={(all) => { setRuns(all); readStatus() }} /></section>
+        <div className="side2">
+          <section className="box"><div className="bh"><div><h2 className="t">Consumo de hoy</h2><p>Se reinicia a las 21:00</p></div>
+            <button type="button" className="btn o sm" onClick={() => { setStatus(null); readStatus() }}>Actualizar</button></div>
+            <Quota status={status} /></section>
+          <section className="box"><div className="bh"><div><h2 className="t">Horario</h2><p>Próximos días</p></div></div><Schedule /></section>
+        </div>
+      </div>
 
-      <Card title={`IDs de API-Football · ${mappedClubs}/${clubs.length} clubes`} icon={FiSearch}>
-        <Text fontSize="sm" color="brand.gray" mb={4}>
-          Buscá cada club, copiá su ID y pegalo como <Code fontSize="xs">apiTeamId</Code> en{' '}
-          <Code fontSize="xs">src/data/clubs.js</Code>. Con el club cargado, el plantel te sugiere el{' '}
-          <Code fontSize="xs">apiPlayerId</Code> de cada jugador para <Code fontSize="xs">src/data/players.js</Code>.
-          Después de editar los archivos hay que hacer deploy.
-        </Text>
-        <VStack align="stretch" spacing={3}>
-          {clubs.map((club) => <ClubMapping key={club.id} club={club} />)}
-        </VStack>
-      </Card>
-    </PageContainer>
+      <div className="sec"><h2 className="t">Últimas corridas</h2><span className="hint">Tocá una para ver qué cambió</span></div>
+      <div className="box" style={{ padding: '0 18px' }}><Runs runs={runs} lastAuto={lastAuto} /></div>
+
+      <div className="sec"><h2 className="t">Completar historial</h2><span className="hint">Para las fichas y Estadísticas. No toca las landings.</span></div>
+      <History status={status} toast={toast} />
+
+      <div className="sec" id="ids"><h2 className="t">IDs de API-Football</h2><span className="hint">Lo que falta conectar</span></div>
+      <Ids toast={toast} />
+      <p className="note">¿Algo raro en un club? Abrilo desde <Link to="/clubes" className="lk">Clubes</Link> para cargarlo o bloquearlo a mano.</p>
+      {toastNode}
+    </div>
   )
 }

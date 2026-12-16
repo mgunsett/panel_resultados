@@ -1,210 +1,209 @@
-import { useMemo, useState } from 'react'
-import { Box, Button, Code, Flex, Image, Text, useDisclosure } from '@chakra-ui/react'
-import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom'
-import { FiArrowLeft } from 'react-icons/fi'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { getClub } from '../data/clubs'
-import { getClubPlayers, getClubsWithPlayers, playerInitials } from '../data/players'
-import { useClubMatches } from '../hooks/useClubMatches'
-import { useHomeData } from '../hooks/usePlayerStats'
-import { clubSeason, clubStatus, clubsOverview } from '../lib/clubsData'
-import { fmtInt } from '../lib/profileData'
-import NotFoundNotice from '../components/ui/NotFoundNotice'
-import ConfirmDialog from '../components/ui/ConfirmDialog'
-import ClubCrest from '../components/clubs/ClubCrest'
-import CrestStrip from '../components/clubs/CrestStrip'
-import ClubSlotCard from '../components/clubs/ClubSlotCard'
-import ClubPlayersTable from '../components/clubs/ClubPlayersTable'
-import heroTexture from '../assets/fondo_led3.webp'
+import { getClubsWithPlayers } from '../data/players'
+import { usePanelRows } from '../hooks/usePlayerStats'
+import { clubSeason, clubsOverview } from '../lib/clubsData'
+import { recentForm, resultOf, slotSource, fmtInt } from '../lib/profileData'
+import { Crest, Face, Loading } from '../components/d/bits'
+import { Pill, LandingCard, statusFix } from '../components/clubs/ClubBits'
+import { useClubEditor } from '../components/clubs/ClubEditor'
+import { rivalsFrom } from './ClubsPage'
+import '../styles/d.css'
+import '../styles/pages/clubs.css'
+import '../styles/pages/club.css'
 
-const SLOT_LABELS = { last: 'Último resultado', next: 'Próximo partido' }
-const lbl = { fontFamily: 'mono', fontSize: '12px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'brand.gray' }
+// ─── PÁGINA DEL CLUB · K3 TABLERO ────────────────────────────────
+// Ficha fija del club a la izquierda (a quiénes se aplica lo que se
+// carga, y saltar al anterior o siguiente) y un tablero a la derecha:
+// los dos partidos tal como salen en las landings, la temporada sumando
+// a sus jugadores, la forma reciente, qué cambió y la tabla de jugadores.
+// ?editar=last|next abre ese partido ya en el editor.
 
-// Lo que se ve de un club. Va con key={clubId}: al saltar a otro club
-// desde la franja de escudos se arma de cero, sin formularios abiertos
-// del club anterior.
-function ClubView({ club, players, rows, rowsLoading, allClubs, initialEdit }) {
-  const controller = useClubMatches(club.id)
-  const { matches, outOfSync, loading, saving, saveMatch, deleteMatch } = controller
-  const [editing, setEditing] = useState(initialEdit)
-  const [pending, setPending] = useState(null)
-  const [toDelete, setToDelete] = useState(null)
-  const saveDialog = useDisclosure()
-  const deleteDialog = useDisclosure()
+const N = (n) => `${n} ${n === 1 ? 'jugador' : 'jugadores'}`
+const SLOT = { next: 'Próximo partido', last: 'Último resultado' }
 
-  const own = useMemo(() => rows.filter((r) => r.player.clubId === club.id), [rows, club.id])
-  const season = useMemo(() => clubSeason(own), [own])
-  // La franja usa lo leído para todos los clubes; el club abierto toma
-  // lo de su propio editor, que se actualiza al guardar.
-  const strip = useMemo(() => {
-    if (rowsLoading) return allClubs.map((c) => ({ club: c }))
-    return clubsOverview(allClubs, rows).map((x) => (x.club.id === club.id && !loading ? { ...x, status: clubStatus(club, matches, outOfSync) } : x))
-  }, [allClubs, rows, rowsLoading, club, loading, matches, outOfSync])
+const when = (iso) => {
+  const t = Date.parse(iso || '')
+  if (!t) return ''
+  const d = new Date(t)
+  return d.toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
 
-  const n = players.length
-  const names = players.map((p) => p.name).join(', ')
-  const kpis = [
-    ['Jugadores', n],
-    ['Partidos jugados', rowsLoading ? '…' : fmtInt(season.partidos)],
-    ['Goles', rowsLoading ? '…' : season.goles],
-    ['Asistencias', rowsLoading ? '…' : season.asistencias],
-    ['Rating promedio', rowsLoading ? '…' : season.rating ? season.rating.toFixed(2) : '—'],
-  ]
+// Qué cambió: lo que se sabe de los dos partidos guardados.
+function changeLog(entry) {
+  const out = []
+  ;['last', 'next'].forEach((s) => {
+    const m = entry.matches[s]
+    const name = s === 'last' ? 'último resultado' : 'próximo partido'
+    if (!m?.home_team) { out.push({ k: 'skip', txt: `Sin ${name} cargado`, t: 0 }); return }
+    const manual = m.source === 'manual'
+    const txt = `${manual ? 'Cargado a mano' : 'Sincronizado'}: ${name} · ${m.home_team} vs ${m.away_team}${m.locked ? ' (bloqueado)' : ''}`
+    out.push({ k: manual ? 'manual' : 'auto', txt, when: when(m.updated_at), t: Date.parse(m.updated_at || '') || 0 })
+    if (entry.outOfSync[s]) out.push({ k: 'manual', txt: `Los jugadores no tienen el mismo ${name}`, t: 1 })
+  })
+  return out.sort((a, b) => b.t - a.t)
+}
 
-  const askSave = (slot, form, files) => { setPending({ slot, form, files }); saveDialog.onOpen() }
-  const doSave = async () => {
-    if (!pending) return
-    const ok = await saveMatch(pending.slot, pending.form, pending.files)
-    if (ok) setEditing(null)
-  }
-
+function SlotBox({ entry, slot, onEdit }) {
+  const m = entry.matches[slot]
+  const src = slotSource(m, entry.club)
+  const warn = entry.status.id !== 'ok' && statusFix(entry)?.slot === slot ? entry.status.warn : ''
   return (
-    <Box>
-      <Box
-        px={{ base: 4, md: 6, lg: 10 }} pt={4} pb={6} borderBottom="1px solid" borderColor="#2e2825"
-        bgImage={`linear-gradient(90deg, rgba(13,12,11,.97) 0%, rgba(13,12,11,.88) 50%, rgba(13,12,11,.55) 100%), url(${heroTexture})`}
-        bgSize="cover" bgPosition="center right"
-      >
-        <Flex maxW="1360px" mx="auto" direction="column" gap={4}>
-          <Button as={RouterLink} to="/clubes" variant="link" alignSelf="flex-start" leftIcon={<FiArrowLeft />} color="brand.orange"
-            fontFamily="mono" fontSize="14px" letterSpacing="0.14em" textTransform="uppercase" minH="44px" fontWeight="normal">
-            Clubes
-          </Button>
-          <Flex wrap="wrap" align="center" gap={{ base: 5, md: 7 }}>
-            <Box filter="drop-shadow(0 10px 24px rgba(0,0,0,.6))">
-              <ClubCrest club={club} size={{ base: '88px', md: '140px' }} fontSize="3xl" />
-            </Box>
-            <Flex flex="1 1 380px" minW={0} direction="column" gap={2.5}>
-              <Text {...lbl} fontSize="13px" color="brand.orange">{club.competition} · {club.country}</Text>
-              <Text as="h1" fontFamily="heading" fontSize={{ base: '56px', md: '96px' }} lineHeight={0.86}>{club.name}</Text>
-              <Flex wrap="wrap" align="center" gap={2.5}>
-                <Flex align="center" gap={1.5} px={3} py={1} borderRadius="full" fontFamily="mono" fontSize="13px" letterSpacing="0.1em" textTransform="uppercase"
-                  bg={club.apiTeamId ? '#24392b' : '#3a2a17'} color={club.apiTeamId ? '#8fe3ae' : 'brand.orange'}>
-                  <Box boxSize="7px" borderRadius="full" bg="currentColor" />
-                  {club.apiTeamId ? 'Se sincroniza solo con API-Football' : 'Sin ID de API-Football: carga manual'}
-                </Flex>
-                {club.stadium && <Text fontSize="14px" color="brand.gray">{club.stadium}</Text>}
-              </Flex>
-            </Flex>
-            <Flex flex="0 1 360px" minW={0} direction="column" gap={2.5} p={4} borderRadius="16px" bg="#050404" boxShadow="inset 0 3px 0 #F9A03F">
-              <Text {...lbl} color="brand.orange">Lo que cargues acá se aplica a</Text>
-              <Flex wrap="wrap" gap={2}>
-                {players.map((p) => (
-                  <Flex key={p.slug} as={RouterLink} to={`/jugador/${p.slug}`} align="center" gap={2} pl={1} pr={3} py={1} minH="36px" borderRadius="full"
-                    bg="#0f0c0a" border="1px solid" borderColor="#3a2f27" fontSize="14px" _hover={{ borderColor: 'brand.orange' }}
-                    _focusVisible={{ outline: '2px solid', outlineColor: 'brand.orange', outlineOffset: '2px' }}>
-                    {p.photo ? (
-                      <Image src={p.photo} alt="" boxSize="28px" borderRadius="full" objectFit="cover" objectPosition="top" bg="#2a2420" />
-                    ) : (
-                      <Flex boxSize="28px" borderRadius="full" bg="brand.brownLight" align="center" justify="center" fontSize="11px" color="brand.amber">{playerInitials(p.name)}</Flex>
-                    )}
-                    {p.name}
-                  </Flex>
-                ))}
-              </Flex>
-            </Flex>
-          </Flex>
-        </Flex>
-      </Box>
-
-      <Box bg="#151312" borderBottom="1px solid" borderColor="#2e2825" px={{ base: 4, md: 6, lg: 10 }} py={4}>
-        <Flex maxW="1360px" mx="auto" wrap="wrap" rowGap={3}>
-          {kpis.map(([k, v]) => (
-            <Flex key={k} direction="column" gap={0.5} py={1.5} pr={5} minW="120px" flex="1 1 140px">
-              <Text {...lbl}>{k}</Text>
-              <Text fontFamily="heading" fontSize="44px" lineHeight={1}>{v}</Text>
-            </Flex>
-          ))}
-        </Flex>
-      </Box>
-
-      <CrestStrip items={strip} current={club.id} />
-
-      <Box px={{ base: 4, md: 6, lg: 10 }} pt={6} pb={14}>
-        <Flex maxW="1360px" mx="auto" direction="column" gap="22px">
-          <Flex wrap="wrap" align="baseline" justify="space-between" gap={2}>
-            <Text as="h2" fontFamily="heading" fontSize="36px" lineHeight={1}>Partidos del club</Text>
-            <Text fontSize="14px" color="brand.gray">Así se ven hoy en {n === 1 ? 'la landing de' : `las landings de los ${n}`} {n === 1 ? players[0].name : 'jugadores'}</Text>
-          </Flex>
-
-          {loading ? (
-            <Text fontSize="15px" color="brand.gray" py={8}>Cargando partidos…</Text>
-          ) : (
-            <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(min(100%, 440px), 1fr))" gap="18px" alignItems="start">
-              {['last', 'next'].map((slot) => (
-                <ClubSlotCard
-                  key={slot} slot={slot} club={club} match={matches[slot]} outOfSync={outOfSync[slot]} n={n}
-                  editing={editing === slot} saving={saving}
-                  onEdit={() => setEditing(slot)} onCancel={() => setEditing(null)} onSave={askSave}
-                  onDelete={() => { setToDelete(slot); deleteDialog.onOpen() }}
-                />
-              ))}
-            </Box>
-          )}
-
-          <ClubPlayersTable club={club} players={players} rows={own} season={season} />
-        </Flex>
-      </Box>
-
-      <ConfirmDialog
-        isOpen={saveDialog.isOpen} onClose={saveDialog.onClose} onConfirm={doSave} tone="brand" confirmLabel="Aplicar a todos"
-        title={`¿Aplicar a ${n} ${n === 1 ? 'jugador' : 'jugadores'}?`}
-        description={(
-          <>
-            <Text mb={2}>
-              Se va a guardar <Text as="span" color="white">“{SLOT_LABELS[pending?.slot] || ''}”</Text> con estos mismos datos en todos los jugadores de {club.name}:
-            </Text>
-            <Text color="white" mb={2}>{names}</Text>
-            <Text>
-              {n === 1 ? 'Su landing va' : 'Sus landings van'} a pasar a mostrar este partido. Se pisa lo que tengan cargado hoy.
-            </Text>
-          </>
-        )}
-      />
-      <ConfirmDialog
-        isOpen={deleteDialog.isOpen} onClose={deleteDialog.onClose} onConfirm={() => toDelete && deleteMatch(toDelete)}
-        title="¿Eliminar partido?" confirmLabel="Eliminar" tone="danger"
-        description={`Se va a borrar “${SLOT_LABELS[toDelete] || ''}” en los ${n} jugadores de ${club.name}. Sus landings van a dejar de mostrarlo. Esta acción no se puede deshacer.`}
-      />
-    </Box>
+    <section className="bx s6">
+      <header><h2 className="t">{SLOT[slot]}</h2><span className={`tag s-${src.id}`}>{src.label}</span></header>
+      <div className="in"><LandingCard match={m} slot={slot} /></div>
+      {warn && <div className="warnb">{warn}</div>}
+      <div className="ft"><span className="hint">{src.help}</span><button type="button" className="btn" onClick={() => onEdit(slot)}>{m?.home_team ? 'Editar' : 'Cargar'}</button></div>
+    </section>
   )
 }
 
-// ─── PÁGINA DEL CLUB ─────────────────────────────────────────────
-// Portada con escudo y a quiénes afecta, los números de la temporada,
-// la franja para saltar de club, los dos partidos tal como salen en las
-// landings (se editan ahí mismo, para todo el club) y sus jugadores.
-// ?editar=last|next abre ese partido ya en edición.
 export default function ClubDetailPage() {
   const { clubId } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const clubs = useMemo(() => getClubsWithPlayers(), [])
   const club = getClub(clubId)
-  const players = useMemo(() => getClubPlayers(clubId), [clubId])
-  const allClubs = useMemo(() => getClubsWithPlayers(), [])
-  // Estado y temporada de todos los jugadores: alimenta la franja de
-  // escudos, los números del club y la tabla.
-  const { rows, loading } = useHomeData()
-  const edit = params.get('editar')
+  const [tick, setTick] = useState(0)
+  const { rows, loading } = usePanelRows(tick)
+  const editor = useClubEditor({ rivals: rivalsFrom(rows, clubs), onSaved: () => setTick((t) => t + 1) })
+  const overview = useMemo(() => (loading ? [] : clubsOverview(clubs, rows)), [clubs, rows, loading])
+  const entry = overview.find((x) => x.club.id === clubId)
+  const full = clubs.find((c) => c.id === clubId)
+  const opened = useRef(false)
 
-  if (!club) {
+  useEffect(() => { window.scrollTo(0, 0); opened.current = false }, [clubId])
+  // ?editar=last|next: abre el editor una vez que hay datos.
+  useEffect(() => {
+    const ed = params.get('editar')
+    if (opened.current || !full || loading || (ed !== 'last' && ed !== 'next')) return
+    opened.current = true
+    editor.open(full, ed)
+    params.delete('editar'); setParams(params, { replace: true })
+  }, [params, full, loading]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!club || !full) {
     return (
-      <NotFoundNotice
-        title="Club no encontrado"
-        description={
-          <>
-            No hay ningún club con el id <Code fontSize="12px">{clubId}</Code> en{' '}
-            <Code fontSize="12px">src/data/clubs.js</Code>. Revisá la URL o sumá la entrada al archivo.
-          </>
-        }
-        backTo="/clubes"
-        backLabel="Clubes"
-      />
+      <div className="pg-club"><div className="empty" style={{ marginTop: 40 }}>
+        <b className="t" style={{ fontSize: 34 }}>Club no encontrado</b>
+        <p>No hay ningún club con el id «{clubId}» en src/data/clubs.js.</p>
+        <Link className="btn o" to="/clubes">← Clubes</Link>
+      </div></div>
     )
   }
 
+  const i = clubs.findIndex((c) => c.id === clubId)
+  const pv = clubs[(i + clubs.length - 1) % clubs.length]
+  const nx = clubs[(i + 1) % clubs.length]
+  const players = full.players
+  const own = entry?.rows || []
+  const season = clubSeason(own)
+  const statusOf = Object.fromEntries(own.map((r) => [r.player.slug, r.status]))
+  const open = (slot) => editor.open(full, slot, entry?.status.id !== 'ok' ? entry?.status.warn : '')
+
+  // Forma: el jugador del club con más partidos en el historial.
+  const formSrc = [...own].sort((a, b) => recentForm(b.stats).length - recentForm(a.stats).length)[0]
+  const form = formSrc ? recentForm(formSrc.stats) : []
+  const top = Math.max(6.5, ...own.map((r) => Number(season.bySlug[r.player.slug]?.rating) || 0))
+  const kp = [
+    ['Partidos', season.partidos || null, 'del club'],
+    ['Goles', season.goles, 'de sus jugadores'],
+    ['Asistencias', season.asistencias, 'de sus jugadores'],
+    ['Minutos', own.length ? fmtInt(own.reduce((a, r) => a + (Number(season.bySlug[r.player.slug]?.minutos) || 0), 0)) : null, 'sumados'],
+    ['Rating', season.rating ? season.rating.toFixed(2) : null, 'promedio por minutos'],
+  ]
+
   return (
-    <ClubView
-      key={club.id} club={club} players={players} rows={rows} rowsLoading={loading} allClubs={allClubs}
-      initialEdit={edit === 'last' || edit === 'next' ? edit : null}
-    />
+    <div className="pg-club dclubs">
+      <nav className="crstrip" aria-label="Saltar a otro club">
+        {(overview.length ? overview : clubs.map((c) => ({ club: c, status: { id: 'ok' } }))).map((x) => (
+          <Link key={x.club.id} to={`/club/${x.club.id}`} className={x.club.id === clubId ? 'on' : ''} title={x.club.name} aria-current={x.club.id === clubId ? 'page' : undefined}>
+            <Crest club={x.club} alt={x.club.name} /><i className={`cs-${x.status.id === 'ok' ? 'ok' : x.status.id === 'vacio' ? 'bad' : 'warn'}`} />
+          </Link>
+        ))}
+      </nav>
+
+      <div className="lay">
+        <aside className="idc">
+          <div className="tp">
+            <Crest club={club} className="cr" />
+            <div><h1 className="t">{club.name}</h1><div className="ey">{[club.competition, club.country].filter(Boolean).join(' · ')}</div></div>
+            <div className="row">
+              {entry && <Pill id={entry.status.id} />}
+              <span className={`tag ${club.apiTeamId ? 's-auto' : 's-manual'}`}>{club.apiTeamId ? 'Sincroniza solo' : 'Carga manual'}</span>
+            </div>
+          </div>
+          {club.stadium && <div className="blk"><h2>Estadio</h2>{club.stadium}</div>}
+          <div className="blk ps"><h2>Se aplica a {N(players.length)}</h2>
+            {players.map((p) => (
+              <Link key={p.slug} to={`/jugador/${p.slug}`}><Face player={p} /><span>{p.name}</span>
+                {statusOf[p.slug] && <span className={`tag st-${statusOf[p.slug].id}`}>{statusOf[p.slug].label}</span>}
+              </Link>
+            ))}
+          </div>
+          <div className="acts">
+            <button type="button" className="btn" onClick={() => open('next')}>Cargar próximo partido</button>
+            <button type="button" className="btn o" onClick={() => open('last')}>Cargar resultado</button>
+          </div>
+          <div className="pn">
+            <Link to={`/club/${pv.id}`}>← Anterior<b>{pv.name}</b></Link>
+            <Link to={`/club/${nx.id}`}>Siguiente →<b>{nx.name}</b></Link>
+          </div>
+        </aside>
+
+        {loading || !entry ? <Loading label="Cargando el club…" /> : (
+          <div className="bento">
+            <SlotBox entry={entry} slot="next" onEdit={open} />
+            <SlotBox entry={entry} slot="last" onEdit={open} />
+
+            <section className="bx s12">
+              <header><h2 className="t">Temporada {season.year}</h2><span className="hint">{own.length === 1 ? 'De su único jugador' : `Suma de sus ${N(own.length)}`}</span></header>
+              <div className="kp">{kp.map(([k, v, d]) => <div key={k}><small>{k}</small><b>{v ?? '—'}</b><i>{d}</i></div>)}</div>
+            </section>
+
+            <section className="bx s7">
+              <header><h2 className="t">Forma reciente</h2><span className="hint">Últimos {form.length || 5}</span></header>
+              <div className="in">
+                {form.length ? (
+                  <div className="frm">{form.map((f, k) => {
+                    const r = resultOf(f)
+                    return <div key={k} className={r}><em className={`r-${r}`}>{r}</em><b>{f.gf}-{f.gc}</b><small>{f.condicion === 'V' ? 'en' : 'vs'} {f.rival}</small><small>{f.fecha ? String(f.fecha).slice(5).split('-').reverse().join('/') : ''}</small></div>
+                  })}</div>
+                ) : <p className="hint">Todavía no hay partidos jugados en el historial.</p>}
+              </div>
+            </section>
+
+            <section className="bx s5">
+              <header><h2 className="t">Historial</h2><span className="hint">Qué cambió</span></header>
+              <div className="in"><ul className="log">{changeLog(entry).map((l, k) => <li key={k}><i className={l.k} /><span>{l.txt}{l.when && <small>{l.when}</small>}</span></li>)}</ul></div>
+            </section>
+
+            <section className="bx s12">
+              <header><h2 className="t">Jugadores</h2><span className="hint">Tocá uno para abrir su ficha</span></header>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="pt">
+                  <thead><tr><th>Jugador</th><th>PJ</th><th className="hm">Min</th><th>G</th><th>A</th><th>Rating</th></tr></thead>
+                  <tbody>{own.map(({ player: p, stats }) => {
+                    const s = season.bySlug[p.slug]
+                    const rat = Number(s?.rating) || 0
+                    return (
+                      <tr key={p.slug}>
+                        <td><Link className="pp" to={`/jugador/${p.slug}`}><Face player={p} /><span><b>{p.name}</b><br /><small className="hint">{stats?.profile?.position || (p.role === 'DT' ? 'Director técnico' : '')}</small></span></Link></td>
+                        <td>{s?.partidos ?? '—'}</td>
+                        <td className="hm">{s?.minutos ? fmtInt(s.minutos) : '—'}</td>
+                        <td>{s?.goles ?? '—'}</td>
+                        <td>{s?.asistencias ?? '—'}</td>
+                        <td style={{ color: 'var(--or)' }}>{rat ? rat.toFixed(2) : '—'}{rat > 0 && <span className="br"><i style={{ width: `${Math.max(4, Math.round(((rat - 6) / (top - 6)) * 100))}%` }} /></span>}</td>
+                      </tr>
+                    )
+                  })}</tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+      {editor.node}
+    </div>
   )
 }

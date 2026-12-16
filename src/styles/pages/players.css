@@ -1,0 +1,72 @@
+/* Jugadores J1 "Lista y ficha" */
+.pg-jug{
+  .lay{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}
+  .roster{position:sticky;top:16px;border:1.5px solid var(--rule);background:var(--card);display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
+  .roster .rh{padding:16px 16px 12px;border-bottom:3px solid var(--rule);display:grid;gap:12px}
+  .roster .rh h1{font-size:48px;display:flex;justify-content:space-between;align-items:baseline}
+  .roster .rh h1 small{font:700 13px Archivo;color:var(--mute);text-transform:none}
+  .list{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3a3632 transparent}
+  .grp{display:flex;align-items:center;gap:8px;padding:12px 16px 6px;font-size:12px;font-weight:800;color:var(--mute);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+  .grp img,.grp .ini{width:18px;height:18px;object-fit:contain;font-size:8px}.grp>span:last-child{margin-left:auto;font-weight:600}
+  .it{display:grid;grid-template-columns:40px minmax(0,1fr) 10px;gap:12px;align-items:center;width:100%;padding:9px 16px;text-align:left;border-bottom:1px solid var(--line);transition:background .15s}
+  .it:hover{background:#ffffff08}
+  .it[aria-pressed=true]{background:var(--orbg);box-shadow:inset 4px 0 0 var(--or)}
+  .it img,.it .ini{width:40px;height:40px;object-fit:cover;object-position:top}
+  .it b{display:block;font:400 18px/1.05 Anton;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .it small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .it i{width:9px;height:9px}
+  .ini{display:grid;place-items:center;background:var(--card2);font:400 16px Anton;color:var(--mute)}
+  .detail{display:flex;flex-direction:column;gap:18px;scroll-margin-top:70px}
+  .hero{display:grid;grid-template-columns:260px minmax(0,1fr);border:1.5px solid var(--rule);background:var(--card)}
+  .hero>img,.hero>.ini{width:100%;height:100%;min-height:320px;object-fit:cover;object-position:top;border-right:1.5px solid var(--rule);font-size:80px}
+  .hero .in{padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+  .club{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--or)}
+  .club img,.club .ini{width:30px;height:30px;object-fit:contain;font-size:11px}
+  .hero h2{font-size:clamp(48px,6vw,92px);line-height:.88}
+  .status{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--mute);font-size:14px;padding:10px 0;border-block:1px solid var(--line)}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+  .strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1.5px solid var(--rule);background:var(--card)}
+  .strip div{padding:14px 16px;border-right:1px solid var(--line)}.strip div:last-child{border-right:0}
+  .strip span{font-size:12px;font-weight:800;color:var(--mute)}
+  .strip b{display:block;font:400 48px/1 Anton;margin:4px 0;white-space:nowrap}
+  .strip b.a{color:var(--or)}
+  .strip small{color:var(--mute);font-size:12px}
+  .sh2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px}
+  .sh2 h2{font-size:34px}
+  .sh2 .sub{color:var(--mute);font-size:14px}
+  .form{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1.5px solid var(--rule)}
+  .fm{padding:12px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+  .fm:last-child{border-right:0;background:var(--orbg);box-shadow:inset 0 4px 0 var(--or)}
+  .fm .d{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:var(--mute)}
+  .fm .sc{display:flex;align-items:center;gap:10px}
+  .fm .sc em{font:400 22px/1 Anton;font-style:normal;width:34px;height:34px;display:grid;place-items:center;border:1.5px solid currentColor}
+  .fm .sc b{font:400 34px/1 Anton;color:var(--ink)}
+  .fm .rv2{font-size:14px;min-height:40px;line-height:1.3}
+  .fm .rt{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;font-size:12px;font-weight:800;color:var(--mute)}
+  .fm .rt b{font:400 24px Anton;color:var(--ink)}
+  .fm .bar{height:5px;background:var(--line)}.fm .bar i{display:block;height:100%;background:var(--or)}
+  .pills{display:flex;gap:8px;flex-wrap:wrap}.pills .tag{color:var(--ink)}
+  .slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .slot{border:1.5px solid var(--rule);background:var(--card);padding:16px;display:flex;flex-direction:column;gap:12px}
+  .slot .hd{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:var(--mute)}
+  .slot .m{display:flex;align-items:center;gap:12px}
+  .slot .m img{width:44px;height:44px;object-fit:contain}
+  .slot .m b{font:400 28px/1 Anton;text-transform:uppercase;display:block}
+  .slot .m small{color:var(--mute)}
+  .slot .ft{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--mute);margin-top:auto}
+  .slot .ft .btn{margin-left:auto}
+  .mates{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1.5px solid var(--rule);padding:12px 16px;background:var(--card)}
+  .mates>span{font-size:12px;font-weight:800;color:var(--mute);margin-right:6px}
+  .mates button{display:flex;align-items:center;gap:8px;height:40px;padding-right:12px;border:1.5px solid var(--line);font-weight:700}
+  .mates button:hover{border-color:var(--rule)}
+  .mates img,.mates .ini{width:38px;height:37px;object-fit:cover;object-position:top}
+}
+@media (max-width:1200px){.pg-jug .strip{grid-template-columns:repeat(3,minmax(0,1fr))}.pg-jug .strip div:nth-child(3){border-right:0}.pg-jug .strip div:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+@media (max-width:980px){.pg-jug .lay{grid-template-columns:1fr}.pg-jug .roster{position:static;max-height:none}.pg-jug .list{max-height:420px}}
+@media (max-width:640px){
+  .pg-jug .hero{grid-template-columns:1fr}.pg-jug .hero>img,.pg-jug .hero>.ini{min-height:0;height:260px;border-right:0;border-bottom:1.5px solid var(--rule)}
+  .pg-jug .form{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:150px;overflow-x:auto;scroll-snap-type:x mandatory}.pg-jug .fm{scroll-snap-align:start}
+  .pg-jug .slots{grid-template-columns:1fr}
+  .pg-jug .strip b{font-size:36px}.pg-jug .strip div{padding:10px 12px}
+  .pg-jug .acts .btn{flex:1 1 calc(50% - 8px)}.pg-jug .acts .btn:first-child{flex-basis:100%}
+}

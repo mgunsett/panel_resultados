@@ -7,7 +7,7 @@ import { downloadCsv, downloadXlsx } from '../../lib/exporters'
 //   name    nombre del archivo, sin extensión
 //   sheets  [{ sheet, columns, rows }] — el CSV usa la primera hoja; el
 //           Excel lleva todas, una por pestaña.
-export default function ExportMenu({ name, sheets, isDisabled }) {
+export default function ExportMenu({ name, sheets, isDisabled, label = 'Exportar', h = '36px', w }) {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const empty = !sheets?.some((s) => s.rows.length)
@@ -26,11 +26,12 @@ export default function ExportMenu({ name, sheets, isDisabled }) {
   return (
     <Menu placement="bottom-end">
       <MenuButton
-        as={Button} size="sm" leftIcon={<FiDownload />} isLoading={busy} isDisabled={isDisabled || empty}
-        fontFamily="mono" fontSize="xs" letterSpacing="widest" textTransform="uppercase"
-        bg="brand.amber" color="brand.brown" _hover={{ bg: 'brand.orange' }} _active={{ bg: 'brand.orange' }}
+        as={Button} h={h} px={3} rightIcon={<FiDownload />} isLoading={busy} isDisabled={isDisabled || empty} w={w}
+        borderRadius={0} bg="transparent" border="1.5px solid" borderColor="brand.bone" color="brand.bone"
+        fontFamily="body" fontSize="13px" fontWeight={800} letterSpacing={0} textTransform="none"
+        _hover={{ bg: 'brand.brownLight' }} _active={{ bg: 'brand.brownLight' }}
       >
-        Exportar
+        {label}
       </MenuButton>
       <MenuList bg="brand.dark2" borderColor="brand.brownDark" fontSize="sm" zIndex={30}>
         <MenuItem icon={<FiGrid />} bg="transparent" _hover={{ bg: 'brand.brownLight' }} onClick={xlsx}>

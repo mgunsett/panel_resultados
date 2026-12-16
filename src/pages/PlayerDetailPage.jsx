@@ -1,59 +1,193 @@
-import {
-  Box, Flex, Text, Button, Code, Image, Select, Spinner, Tabs, TabList, Tab, TabPanels, TabPanel, useToast,
-} from '@chakra-ui/react'
-import { FiArrowLeft, FiEdit3, FiShield, FiBarChart2, FiKey, FiDatabase } from 'react-icons/fi'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Code, useToast } from '@chakra-ui/react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { callApiFootball } from '../lib/apiFootball'
-import { useState } from 'react'
-import { useNavigate, useParams, useSearchParams, Link as RouterLink } from 'react-router-dom'
-import { motion, useReducedMotion } from 'framer-motion'
-import { getPlayer, players, playerInitials } from '../data/players'
+import { getPlayer, players, playerLinks } from '../data/players'
 import { getClub } from '../data/clubs'
 import { usePlayerMatches } from '../hooks/usePlayerMatches'
 import { usePlayerStats } from '../hooks/usePlayerStats'
-import { playerStatus, nextMatchLabel } from '../lib/homeData'
-import { SEASON_COLUMNS, PER90_COLUMNS, MATCH_COLUMNS } from '../lib/statsSchema'
+import { playerStatus, nextMatchLabel, scoreline } from '../lib/homeData'
+import { SEASON_COLUMNS, PER90_COLUMNS, MATCH_COLUMNS, cellValue } from '../lib/statsSchema'
+import { availableSeasons } from '../lib/playerStats'
 import { exportFileName } from '../lib/exporters'
-import { currentYear, dash, deltaVs, fillSeason, fmtInt, lastMatchOf, latestPlayed, seasonFeed, seasonMatches } from '../lib/profileData'
+import { currentYear, dash, fillSeason, fmtInt, lastMatchOf, num, per90, resultOf, seasonFeed, seasonMatches, shortDate, slotSource } from '../lib/profileData'
 import NotFoundNotice from '../components/ui/NotFoundNotice'
-import ClubCrest from '../components/clubs/ClubCrest'
-import PlayerLinks from '../components/players/PlayerLinks'
-import EditPencil from '../components/players/EditPencil'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
 import { useRoster } from '../lib/rosterStore'
 import { useAuth } from '../lib/auth'
 import MatchEditor from '../components/match/MatchEditor'
-import { ChangePasswordButton } from '../components/account/ChangePassword'
+import { useChangePassword } from '../components/account/ChangePassword'
 import ExportMenu from '../components/stats/ExportMenu'
-import PlayerSeasons from '../components/stats/PlayerSeasons'
-import RatingChart from '../components/profile/RatingChart'
-import MatchLog from '../components/profile/MatchLog'
-import { Card, LastMatchPanel, StatAreas, CompetitionList, SeasonBars } from '../components/profile/ProfileCards'
-import { STATUS_COLORS } from '../components/home/ShowcaseCard'
-import { inputStyle } from '../components/ui/formStyles'
-import heroTexture from '../assets/fondo_led3.webp'
+import { Face, Crest } from '../components/d/bits'
+import '../styles/pages/ficha.css'
 
-const MotionBox = motion(Box)
+// ─── FICHA DEL JUGADOR F3 "TABLERO" ──────────────────────────────
+// A la izquierda la tarjeta fija del jugador (foto, estado, acciones,
+// lo que muestra su landing y sus compañeros). A la derecha el tablero
+// de la temporada elegida: números contra el año anterior, rating
+// partido a partido, último partido, áreas de juego, todos los
+// partidos (se abren), por competición y temporadas.
+// La carga manual se abre en una ventana encima (?tab=carga).
+// Con una cuenta de jugador queda en lectura: sin cargar ni editar.
 
-const TABS = [
-  { id: 'resumen', label: 'Resumen' },
-  { id: 'partidos', label: 'Partidos' },
-  { id: 'temporadas', label: 'Temporadas' },
-  { id: 'carga', label: 'Carga manual' },
+const SRC_CLASS = { auto: 's-auto', bloq: 's-bloq', manual: 's-manual', vacio: 's-vacio' }
+const RES_COLOR = { G: 'var(--ok)', E: 'var(--mute)', P: 'var(--bad)' }
+const pctPases = MATCH_COLUMNS.find((c) => c.key === 'precisionPases')
+const pctDuelos = MATCH_COLUMNS.find((c) => c.key === 'duelosPct')
+const teamLogoUrl = (id) => (id ? `https://media.api-sports.io/football/teams/${id}.png` : null)
+const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
+const AREAS = [
+  ['Ataque', [['Goles', 'goles'], ['Tiros', 'tiros'], ['Tiros al arco', 'tirosArco'], ['Regates', 'regates']]],
+  ['Creación', [['Asistencias', 'asistencias'], ['Pases clave', 'pasesClave'], ['Pases', 'pases'], ['Precisión', 'precisionPases', '%']]],
+  ['Defensa', [['Quites', 'quites'], ['Intercepciones', 'intercepciones'], ['Duelos ganados', 'duelosG'], ['% duelos', 'duelPct', '%']]],
+  ['Disciplina', [['Faltas recibidas', 'faltasR'], ['Faltas cometidas', 'faltasC'], ['Amarillas', 'amarillas'], ['Rojas', 'rojas']]],
 ]
-
-const tabStyle = {
-  fontFamily: 'mono', fontSize: '15px', letterSpacing: '0.12em', textTransform: 'uppercase',
-  color: 'brand.gray', borderBottom: '2px solid', borderColor: 'transparent', px: 0.5, pb: 3, pt: 3, minH: '44px',
-  whiteSpace: 'nowrap', _selected: { color: 'white', borderColor: 'brand.orange' }, _hover: { color: 'white' },
+const areaVal = (s, k) => {
+  if (!s) return null
+  if (k === 'duelPct') return num(s.duelos) ? Math.round((num(s.duelosG) / num(s.duelos)) * 100) : null
+  if (k === 'precisionPases') return num(s[k]) === null ? null : Math.round(s[k])
+  return num(s[k])
+}
+function delta(v, o, prevYear, dec = 0) {
+  const a = num(v); const b = num(o)
+  if (a === null || b === null) return null
+  const d = a - b
+  if (Math.abs(d) < (dec ? 0.005 : 0.5)) return { t: `= que ${prevYear}`, c: 'var(--mute)' }
+  return { t: `${d > 0 ? '+' : '−'}${dec ? Math.abs(d).toFixed(dec) : fmtInt(Math.abs(Math.round(d)))} vs ${prevYear}`, c: d > 0 ? 'var(--ok)' : 'var(--bad)' }
 }
 
-const btn = { h: '44px', fontFamily: 'mono', fontSize: '14px', letterSpacing: '0.12em', textTransform: 'uppercase', borderRadius: '8px' }
+function RatingChart({ matches }) {
+  const ref = useRef(null)
+  const [W, setW] = useState(640)
+  useEffect(() => {
+    if (!ref.current) return undefined
+    const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))))
+    ro.observe(ref.current)
+    return () => ro.disconnect()
+  }, [])
+  const list = matches.filter((m) => num(m.rating) !== null).slice(-12)
+  if (list.length < 2) return <div ref={ref} className="empty">Todavía no hay suficientes partidos con rating.</div>
+  const H = 230; const L = 34; const R = 12; const T = 24; const B = 40
+  const y = (v) => T + ((9 - Math.max(5.5, Math.min(9, v))) / 3.5) * (H - T - B)
+  const x = (i) => L + (i * (W - L - R)) / (list.length - 1)
+  const avg = list.reduce((a, m) => a + Number(m.rating), 0) / list.length
+  return (
+    <div ref={ref}>
+      <svg className="rc" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Rating de los últimos ${list.length} partidos`}>
+        {[6, 7, 8, 9].map((v) => (
+          <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#2f2c29" /><text x={L - 8} y={y(v) + 4} fill="#9a948b" fontSize="11" textAnchor="end" fontFamily="Archivo">{v}</text></g>
+        ))}
+        <line x1={L} x2={W - R} y1={y(avg)} y2={y(avg)} stroke="#f28a12" strokeDasharray="5 5" opacity=".7" />
+        <text x={W - R} y={y(avg) - 6} fill="#f28a12" fontSize="11" textAnchor="end" fontFamily="Archivo" fontWeight="800">Promedio {avg.toFixed(2)}</text>
+        <path d={list.map((m, i) => `${i ? 'L' : 'M'}${x(i)},${y(Number(m.rating))}`).join(' ')} fill="none" stroke="#f4f3ef" strokeWidth="2.5" />
+        {list.map((m, i) => {
+          const [d, mo] = shortDate(m.fecha).split(' ')
+          return (
+            <g key={m.fixtureId || i}>
+              <rect x={x(i) - 6} y={y(Number(m.rating)) - 6} width="12" height="12" fill={RES_COLOR[resultOf(m)] || '#9a948b'} stroke="#171615" strokeWidth="2">
+                <title>{`${shortDate(m.fecha)} · ${m.condicion === 'V' ? 'en' : 'vs'} ${m.rival} ${m.gf}-${m.gc} · ${Number(m.rating).toFixed(1)}`}</title>
+              </rect>
+              <text x={x(i)} y={H - 22} fill="#9a948b" fontSize="10" textAnchor="middle" fontFamily="Archivo">{d}</text>
+              <text x={x(i)} y={H - 9} fill="#9a948b" fontSize="10" textAnchor="middle" fontFamily="Archivo">{mo}</text>
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
 
-// Trae de API-Football los partidos del año que le falten al club del
-// jugador (misma acción que «Completar historial» en Sincronización,
-// pero sólo para este club). Va en tandas cortas hasta que no quede
-// ninguno y después vuelve a leer la ficha.
-function CompleteHistoryButton({ club, season, onDone }) {
+function LastMatch({ match, club, isDT }) {
+  if (!match) return <div className="empty">Sin partidos sincronizados.</div>
+  const home = match.condicion !== 'V'
+  const rivalLogo = match.rivalLogo || teamLogoUrl(match.rivalId)
+  const us = <div><Crest club={club} /><span className="tm">{club?.name || 'Su club'}</span></div>
+  const them = <div>{rivalLogo ? <img src={rivalLogo} alt="" /> : <div className="ini">{initials(match.rival)}</div>}<span className="tm">{match.rival}</span></div>
+  const pp = cellValue(match, pctPases)
+  return (
+    <div className="lm">
+      <div className="meta">{[shortDate(match.fecha), String(match.fecha || '').slice(0, 4), match.competicion].filter(Boolean).join(' · ')}</div>
+      <div className="sc">{home ? us : them}<div><b>{home ? match.gf : match.gc}–{home ? match.gc : match.gf}</b><small>Final</small></div>{home ? them : us}</div>
+      {isDT ? null : match.sinDatos ? <p className="note">API-Football no publicó estadísticas por jugador para este partido.</p>
+        : match.jugo === false ? <p className="note">No sumó minutos en este partido.</p> : (
+          <>
+            <div className="hl">
+              <div><span>Rating</span><b style={{ color: 'var(--or)' }}>{num(match.rating) !== null ? Number(match.rating).toFixed(1) : '—'}</b></div>
+              <div><span>Minutos</span><b>{dash(match.minutos)}{num(match.minutos) !== null && "'"}</b><span style={{ fontWeight: 600 }}>{match.titular === '1' ? 'Titular' : 'Suplente'}{match.posicion ? ` · ${match.posicion}` : ''}</span></div>
+            </div>
+            <div className="mini">
+              {[['Goles', dash(match.goles)], ['Asist.', dash(match.asistencias)], ['Tiros', dash(match.tiros)], ['Al arco', dash(match.tirosArco)],
+                ['Pases', dash(match.pases)], ['% pases', pp === null ? '—' : `${pp}%`], ['Quites', dash(match.quites)], ['Duelos G', num(match.duelos) ? `${dash(match.duelosG)}/${match.duelos}` : '—']]
+                .map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+            </div>
+          </>
+        )}
+    </div>
+  )
+}
+
+function MatchLog({ player, stats, year, isDT }) {
+  const [f, setF] = useState('todos')
+  const [open, setOpen] = useState(null)
+  const all = useMemo(() => [...seasonMatches(stats, year)].reverse(), [stats, year])
+  const list = all.filter((m) => f === 'todos' || (f === 'jugo' ? m.jugo && num(m.minutos) : m.titular === '1'))
+  return (
+    <>
+      <div className="lt">
+        <div className="chips" role="group" aria-label="Filtrar partidos">
+          {[['todos', 'Todos'], ['jugo', 'Jugó'], ['tit', 'Titular']].map(([k, l]) => <button type="button" key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}
+        </div>
+        <div className="r"><ExportMenu name={exportFileName(player.slug, 'partidos', year)} sheets={[{ sheet: `Partidos ${year}`, columns: MATCH_COLUMNS, rows: all }]} /></div>
+      </div>
+      {!list.length ? <div className="empty">Sin partidos guardados en {year}.</div> : (
+        <div style={{ overflowX: 'auto', maxHeight: 560, overflowY: 'auto' }}>
+          <table className="ml">
+            <thead><tr><th>Fecha</th><th>Rival</th><th className="hm">Competición</th><th>Res.</th><th className="n hm">Min</th><th className="n">G</th><th className="n">A</th><th className="n">Rat</th></tr></thead>
+            <tbody>
+              {list.map((m, i) => {
+                const k = String(m.fixtureId || `${m.fecha}-${i}`)
+                const isOpen = open === k
+                const played = m.jugo && num(m.minutos)
+                const r = resultOf(m)
+                const pp = cellValue(m, pctPases)
+                const pd = cellValue(m, pctDuelos)
+                const toggle = () => setOpen(isOpen ? null : k)
+                return [
+                  <tr key={k} className={`r${played ? '' : ' nj'}`} aria-expanded={isOpen} tabIndex={0} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() } }}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{shortDate(m.fecha)}</td>
+                    <td><b>{m.condicion === 'V' ? 'en' : 'vs'} {m.rival}</b></td>
+                    <td className="hm" style={{ color: 'var(--mute)' }}>{m.competicion}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{r && <em className={`r-${r}`}>{r}</em>} <b style={{ font: '400 17px Anton' }}>{m.gf}-{m.gc}</b></td>
+                    <td className="n hm">{played ? `${m.minutos}'` : '—'}</td>
+                    <td className="n">{played ? dash(m.goles) : '—'}</td>
+                    <td className="n">{played ? dash(m.asistencias) : '—'}</td>
+                    <td className="n" style={{ color: 'var(--or)' }}>{num(m.rating) !== null ? Number(m.rating).toFixed(1) : '—'}</td>
+                  </tr>,
+                  isOpen && (
+                    <tr className="det" key={`${k}-d`}><td colSpan={8}>
+                      {played && !m.sinDatos ? (
+                        <div className="dt">
+                          {[['Condición', m.condicion === 'V' ? 'Visit.' : 'Local'], ['Titular', m.titular === '1' ? 'Sí' : 'No'], ['Posición', dash(m.posicion)], ['Minutos', dash(m.minutos)],
+                            ['Rating', num(m.rating) !== null ? Number(m.rating).toFixed(1) : '—'], ['Goles', dash(m.goles)], ['Asist.', dash(m.asistencias)], ['Tiros', dash(m.tiros)], ['Al arco', dash(m.tirosArco)],
+                            ['Pases', dash(m.pases)], ['P. clave', dash(m.pasesClave)], ['% pases', pp === null ? '—' : `${pp}%`], ['Quites', dash(m.quites)], ['Intercep.', dash(m.intercepciones)],
+                            ['% duelos', pd === null ? '—' : `${pd}%`], ['Regates', dash(m.regates)], ['Amarillas', dash(m.amarillas)], ['Rojas', dash(m.rojas)]]
+                            .map(([a, b]) => <div key={a}><span>{a}</span><b>{b}</b></div>)}
+                        </div>
+                      ) : <span style={{ color: 'var(--mute)' }}>{isDT ? 'Director técnico: sin estadísticas de jugador.' : m.sinDatos ? 'API-Football no publicó estadísticas por jugador para este partido.' : 'No sumó minutos en este partido.'}</span>}
+                    </td></tr>
+                  ),
+                ]
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}
+
+function CompleteHistory({ club, season, onDone }) {
   const toast = useToast()
   const [state, setState] = useState(null)
   if (!club?.apiTeamId) return null
@@ -73,280 +207,254 @@ function CompleteHistoryButton({ club, season, onDone }) {
       setState(null)
     }
   }
+  return <button type="button" className="btn o sm" onClick={run} disabled={Boolean(state)}>{state || `Completar historial ${season}`}</button>
+}
+
+function LinkBtn({ href, label, missing }) {
+  if (href) return <a className="btn o" href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>
+  return <button type="button" className="btn o" aria-disabled="true" title={missing}>{label} ↗</button>
+}
+
+function CargaModal({ player, controller, onClose }) {
+  const closeRef = useRef(null)
+  useEffect(() => {
+    closeRef.current?.focus()
+    const esc = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', esc)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = prev }
+  }, [onClose])
   return (
-    <Button size="sm" mt={1} leftIcon={<FiDatabase />} bg="brand.orange" color="brand.brown" _hover={{ bg: '#ffb35e' }}
-      fontFamily="mono" letterSpacing="0.12em" textTransform="uppercase" isLoading={Boolean(state)} loadingText={state || undefined} onClick={run}>
-      Completar historial {season}
-    </Button>
+    <div className="fmodal" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="mb" role="dialog" aria-modal="true" aria-label={`Carga manual de ${player.name}`}>
+        <div className="dh"><h2 className="t">Carga manual · {player.name}</h2><button type="button" ref={closeRef} className="x" aria-label="Cerrar" onClick={onClose}>×</button></div>
+        <MatchEditor key={player.slug} controller={controller}
+          deleteDescription={(slotLabel) => `Se va a borrar "${slotLabel}" de este jugador. La landing va a dejar de mostrarlo. Esta acción no se puede deshacer.`} />
+      </div>
+    </div>
   )
 }
 
-function NoStats({ player, onSync, readOnly }) {
-  if (readOnly) {
-    return (
-      <Card>
-        <Text fontSize="15px" color="brand.gray">Todavía no hay estadísticas cargadas para este perfil.</Text>
-      </Card>
-    )
-  }
-  return (
-    <Card>
-      <Text fontSize="15px" color="brand.gray">
-        {player.role === 'DT'
-          ? 'Los directores técnicos no tienen estadísticas de jugador. Sus partidos se cargan en «Carga manual».'
-          : 'Este jugador no tiene ID de API-Football, así que no se le sincronizan estadísticas. Buscalo en Sincronización → IDs de API-Football.'}
-      </Text>
-      {player.role !== 'DT' && (
-        <Button alignSelf="flex-start" size="sm" variant="outline" borderColor="brand.brownDark" color="brand.amber" onClick={onSync}>
-          Ir a Sincronización
-        </Button>
-      )}
-    </Card>
-  )
-}
-
-// ─── FICHA DEL JUGADOR: PERFIL DEPORTIVO ─────────────────────────
-// Portada con foto y estado de la landing, la temporada en curso
-// comparada con la anterior y cuatro pestañas:
-//   Resumen      rating partido a partido, último partido, totales por
-//                área de juego y por competición
-//   Partidos     todos los partidos del año; cada uno se abre (history_{año})
-//   Temporadas   barras por año y la tabla completa (stats/seasons)
-//   Carga manual el editor de players/{slug}/matches de siempre
-// La pestaña activa va en la URL (?tab=carga) para poder compartirla.
-//
-// Con una cuenta de jugador (sólo ve su propia ficha) queda en modo
-// lectura: sin Carga manual, sin editar, sin cambiar de jugador y sin
-// los atajos a Clubes, Estadísticas o Sincronización.
 export default function PlayerDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
-  const reduceMotion = useReducedMotion()
   useRoster() // vuelve a dibujar con la ficha nueva después de "Editar jugador"
   const player = getPlayer(slug)
   const club = getClub(player?.clubId)
-  // Los hooks van siempre (no pueden ir después de un return); con un
-  // slug inexistente la lectura falla sin efecto sobre la vista.
   const controller = usePlayerMatches(slug)
   const { stats, loading: statsLoading, reload: reloadStats } = usePlayerStats(slug)
   const [params, setParams] = useSearchParams()
   const edit = useEditPlayer(player)
+  const password = useChangePassword()
   const { isPlayer: readOnly } = useAuth()
-  const tabs = readOnly ? TABS.filter((t) => t.id !== 'carga') : TABS
+  const [pickedYear, setPickedYear] = useState(null)
+  useEffect(() => setPickedYear(null), [slug])
 
   if (!player) {
     return (
       <NotFoundNotice
         title="Jugador no encontrado"
-        description={
-          <>
-            No hay ningún jugador con el slug <Code fontSize="12px">{slug}</Code> en{' '}
-            <Code fontSize="12px">src/data/players.js</Code>. Revisá la URL o sumá la entrada al archivo.
-          </>
-        }
-        backTo="/jugadores"
-        backLabel="Jugadores"
+        description={<>No hay ningún jugador con el slug <Code fontSize="12px">{slug}</Code> en <Code fontSize="12px">src/data/players.js</Code>. Revisá la URL o sumá la entrada al archivo.</>}
+        backTo="/jugadores" backLabel="Jugadores"
       />
     )
   }
 
+  const carga = !readOnly && params.get('tab') === 'carga'
+  const openCarga = () => setParams({ tab: 'carga' }, { replace: true })
+  const closeCarga = () => setParams({}, { replace: true })
+
   const status = playerStatus(player, club, controller.matches)
   const nextLabel = nextMatchLabel(controller.matches?.next, club)
-  const year = currentYear(stats)
-  const apiSeason = stats.seasons[year] || stats.season
+  const years = availableSeasons(stats)
+  const latest = currentYear(stats)
+  const year = pickedYear && years.includes(pickedYear) ? pickedYear : latest
+  const apiSeason = stats.seasons[year] || (year === latest ? stats.season : null)
   const feed = seasonFeed(stats, year)
-  // Lo que los totales de la API no traen se completa con los partidos
-  // guardados (marcado en la ficha).
-  const { totals: season, derived } = fillSeason(apiSeason, feed)
+  const { totals: season } = fillSeason(apiSeason, feed)
   const prev = stats.seasons[year - 1]
   const hasStats = Boolean(player.apiPlayerId)
-  const tabIndex = Math.max(0, tabs.findIndex((t) => t.id === params.get('tab')))
-  const goTab = (id) => setParams(id === 'resumen' ? {} : { tab: id }, { replace: true })
-
-  const kpis = [
-    ['Partidos', season?.partidos, prev?.partidos, 0, (v) => v],
-    ['Minutos', season?.minutos, prev?.minutos, 0, fmtInt],
-    ['Goles', season?.goles, prev?.goles, 0, (v) => v],
-    ['Asistencias', season?.asistencias, prev?.asistencias, 0, (v) => v],
-    ['Rating', season?.rating, prev?.rating, 2, (v) => Number(v).toFixed(2)],
-    ['Titular', season?.titular, prev?.titular, 0, (v) => v],
-  ]
-
-  const deleteDescription = (slotLabel) =>
-    `Se va a borrar "${slotLabel}" de este jugador. La landing va a dejar de mostrarlo. Esta acción no se puede deshacer.`
-
+  const isDT = player.role === 'DT'
+  const { landing, drive } = playerLinks(player)
+  const mates = players.filter((p) => p.clubId && p.clubId === player.clubId && p.slug !== player.slug)
+  const seasonYears = Object.keys(stats.seasons).map(Number).sort((a, b) => a - b)
+  const spark = (k) => {
+    const vals = seasonYears.filter((y) => y <= year).slice(-6).map((y) => num(stats.seasons[y]?.[k])).filter((v) => v !== null)
+    if (vals.length < 2) return null
+    const mx = Math.max(...vals); const mn = k === 'rating' ? Math.min(...vals) * 0.97 : 0
+    return <div className="spk" aria-hidden="true">{vals.map((v, i) => <i key={i} style={{ height: `${Math.max(8, ((v - mn) / (mx - mn || 1)) * 100)}%` }} />)}</div>
+  }
   const seasonRows = Object.entries(stats.seasons).map(([y, s]) => ({ ...s, temporada: String(y) }))
   const exportSheets = [
     { sheet: `Partidos ${year}`, columns: MATCH_COLUMNS, rows: seasonMatches(stats, year).reverse() },
     { sheet: 'Temporadas', columns: [{ key: 'temporada', label: 'Temporada', kind: 'text' }, ...SEASON_COLUMNS, ...PER90_COLUMNS], rows: seasonRows },
   ]
+  const comps = season?.competiciones || []
+  const pos = player.profile?.position || (isDT ? 'DT' : '')
 
   return (
-    <Box>
-      {/* Portada */}
-      <Box
-        px={{ base: 4, md: 6, lg: 10 }} pt={5} borderBottom="1px solid" borderColor="#2e2825"
-        bgImage={`linear-gradient(90deg, rgba(13,12,11,.97) 0%, rgba(13,12,11,.86) 45%, rgba(13,12,11,.45) 100%), url(${heroTexture})`}
-        bgSize="cover" bgPosition="center right"
-      >
-        <Flex maxW="1360px" mx="auto" direction="column" gap={5}>
-          {!readOnly && <Flex wrap="wrap" align="center" justify="space-between" gap={3}>
-            <Button as={RouterLink} to={`/jugadores?j=${player.slug}`} variant="link" leftIcon={<FiArrowLeft />} color="brand.orange"
-              fontFamily="mono" fontSize="14px" letterSpacing="0.14em" textTransform="uppercase" minH="44px" fontWeight="normal">
-              Jugadores
-            </Button>
-            <Flex align="center" gap={2}>
-              <Text as="label" htmlFor="otro-jugador" fontFamily="mono" fontSize="12px" letterSpacing="0.16em" textTransform="uppercase" color="brand.gray">
-                Ver otro jugador
-              </Text>
-              <Select id="otro-jugador" {...inputStyle} h="40px" w={{ base: '190px', md: '230px' }} value={player.slug}
-                onChange={(e) => navigate(`/jugador/${e.target.value}${params.get('tab') ? `?tab=${params.get('tab')}` : ''}`)}>
-                {[...players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => (
-                  <option key={p.slug} value={p.slug} style={{ background: '#1E1B19' }}>{p.name}</option>
-                ))}
-              </Select>
-            </Flex>
-          </Flex>}
-
-          <Flex wrap="wrap" gap={{ base: 5, md: 7 }} align="flex-end">
-            <MotionBox
-              key={player.slug} flexShrink={0}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
-            >
-              {player.photo ? (
-                <Image src={player.photo} alt={player.name} w={{ base: '150px', md: '220px' }} h={{ base: '185px', md: '270px' }}
-                  borderRadius="16px 16px 0 0" objectFit="cover" objectPosition="top" bg="#2a2420" />
-              ) : (
-                <Flex w={{ base: '150px', md: '220px' }} h={{ base: '185px', md: '270px' }} borderRadius="16px 16px 0 0" bg="brand.brownLight"
-                  align="center" justify="center" fontFamily="heading" fontSize="6xl" color="brand.amber">{playerInitials(player.name)}</Flex>
-              )}
-            </MotionBox>
-            <Flex direction="column" gap={3} flex="1 1 420px" minW={0} pb={{ base: 5, md: 7 }}>
-              <Flex align="center" gap={2.5}>
-                {club && <ClubCrest club={club} size="34px" fontSize="9px" />}
-                <Text fontFamily="mono" fontSize="13px" letterSpacing="0.18em" textTransform="uppercase" color="brand.orange">
-                  {[club?.name || 'Sin club', club?.competition, club?.country].filter(Boolean).join(' · ')}
-                </Text>
-              </Flex>
-              <Flex align="center" gap={2} minW={0}>
-                <Text as="h1" fontFamily="heading" fontSize={{ base: '54px', md: '96px' }} lineHeight={0.86} letterSpacing="0.01em" minW={0}>{player.name}</Text>
-                {!readOnly && <EditPencil onClick={() => edit.open()} label={`Editar a ${player.name}`} alignSelf={{ base: 'center', md: 'flex-start' }} mt={{ md: 2 }} />}
-              </Flex>
-              <Flex wrap="wrap" align="center" gap={2.5}>
-                <Flex align="center" gap={2} px={3.5} py={1.5} borderRadius="full" bg="rgba(13,12,11,.75)" border="1px solid" borderColor="#2e2825"
-                  fontSize="14px" color="brand.amber">
-                  <Box boxSize="8px" borderRadius="full" bg={STATUS_COLORS[status.id]} flexShrink={0} />{status.reason}
-                </Flex>
-                {nextLabel && <Text fontSize="14px" color="brand.gray">Próximo: {nextLabel}</Text>}
-              </Flex>
-              <Flex wrap="wrap" gap={2.5} mt={1}>
-                {!readOnly && <Button {...btn} leftIcon={<FiEdit3 />} bg="brand.orange" color="brand.brown" _hover={{ bg: '#ffb35e' }} onClick={() => goTab('carga')}>
-                  Cargar resultado
-                </Button>}
-                {!readOnly && club && (
-                  <Button {...btn} leftIcon={<FiShield />} variant="outline" borderColor="brand.brownDark" color="brand.amber"
-                    _hover={{ bg: 'brand.brownLight', color: 'white' }} onClick={() => navigate(`/club/${club.id}`)}>
-                    Cargar para todo el club
-                  </Button>
-                )}
-                {!readOnly && hasStats && (
-                  <Button {...btn} leftIcon={<FiBarChart2 />} variant="outline" borderColor="brand.brownDark" color="brand.amber"
-                    _hover={{ bg: 'brand.brownLight', color: 'white' }} onClick={() => navigate(`/estadisticas?club=${player.clubId || ''}`)}>
-                    Comparar
-                  </Button>
-                )}
-                <PlayerLinks player={player} btn={btn} onEdit={readOnly ? undefined : edit.open} />
-                {readOnly && (
-                  <ChangePasswordButton {...btn} leftIcon={<FiKey />} variant="outline" borderColor="brand.brownDark" color="brand.amber"
-                    _hover={{ bg: 'brand.brownLight', color: 'white' }}>
-                    Cambiar contraseña
-                  </ChangePasswordButton>
-                )}
-                {hasStats && <Box alignSelf="center"><ExportMenu name={exportFileName(player.slug, year)} sheets={exportSheets} isDisabled={statsLoading} /></Box>}
-              </Flex>
-            </Flex>
-          </Flex>
-        </Flex>
-      </Box>
-
-      {!readOnly && edit.drawer}
-
-      {/* Temporada en curso vs. la anterior */}
-      {hasStats && season && (
-        <Box bg="#151312" borderBottom="1px solid" borderColor="#2e2825" px={{ base: 4, md: 6, lg: 10 }} py={4}>
-          <Flex maxW="1360px" mx="auto" wrap="wrap" align="center" rowGap={3}>
-            <Flex direction="column" pr={7} mr={5} borderRight="1px solid" borderColor="#2e2825">
-              <Text fontFamily="mono" fontSize="12px" letterSpacing="0.16em" textTransform="uppercase" color="brand.gray">Temporada</Text>
-              <Text fontFamily="heading" fontSize="44px" lineHeight={1} color="brand.orange">{year}</Text>
-            </Flex>
-            {kpis.map(([k, v, o, dec, fmt]) => {
-              const d = deltaVs(v, o, year - 1, dec)
+    <div className="pg-fic">
+      <div className="lay">
+        <aside className="card rv">
+          {!readOnly && (
+            <div className="sw">
+              <Link to={`/jugadores?j=${player.slug}`}>← Jugadores</Link>
+              <select className="sel" aria-label="Ver otro jugador" value={player.slug} onChange={(e) => navigate(`/jugador/${e.target.value}`)}>
+                {[...players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="ph">
+            <Face player={player} alt={player.name} />
+            {pos && <span className="pos">{pos}</span>}
+            {club && <Crest club={club} className="cr" alt={club.name} />}
+          </div>
+          <div className="in">
+            <div className="club">{[club?.name || 'Sin club', club?.country].filter(Boolean).join(' · ')}</div>
+            <h1 className="t">{player.name}</h1>
+            <div className="rs"><span className={`tag st-${status.id}`}>{status.label}</span> {status.reason}</div>
+            <div className="acts">
+              {!readOnly && <button type="button" className="btn" onClick={openCarga}>Cargar resultado <span>→</span></button>}
+              {!readOnly && club && <button type="button" className="btn o" onClick={() => navigate(`/club/${club.id}`)}>Cargar para todo el club <span>→</span></button>}
+              <div className="two">
+                <LinkBtn href={landing} label="Landing" missing="Falta la URL de la landing" />
+                <LinkBtn href={drive} label="Fotos" missing="Falta la carpeta de Drive" />
+              </div>
+              <div className="two">
+                {readOnly
+                  ? <button type="button" className="btn o" onClick={password.open}>Contraseña</button>
+                  : hasStats ? <button type="button" className="btn o" onClick={() => navigate(`/estadisticas?club=${player.clubId || ''}`)}>Comparar</button>
+                    : <button type="button" className="btn o" onClick={() => edit.open()}>Editar</button>}
+                {hasStats ? <ExportMenu name={exportFileName(player.slug, year)} sheets={exportSheets} isDisabled={statsLoading} label="Exportar" h="44px" w="100%" />
+                  : !readOnly && <button type="button" className="btn o" onClick={() => navigate('/sincronizacion')}>Buscar ID</button>}
+              </div>
+              {!readOnly && hasStats && <button type="button" className="btn o" onClick={() => edit.open()} style={{ justifyContent: 'space-between' }}>Editar datos del jugador <span>✎</span></button>}
+            </div>
+          </div>
+          <div className="cs">
+            <h3 className="t">En su landing</h3>
+            {[['Último', 'last', scoreline(controller.matches?.last)], ['Próximo', 'next', nextLabel]].map(([t, slot, v]) => {
+              const src = slotSource(controller.matches?.[slot], club)
               return (
-                <Flex key={k} direction="column" gap={0.5} pr={5} py={1} flex="1 1 120px" minW="110px">
-                  <Text fontFamily="mono" fontSize="12px" letterSpacing="0.16em" textTransform="uppercase" color="brand.gray">{k}</Text>
-                  <Text fontFamily="heading" fontSize="44px" lineHeight={1}>{dash(v, fmt)}</Text>
-                  <Text fontSize="13px" color={d?.color || '#8c7f70'}>{d ? d.text : `Sin dato de ${year - 1}`}</Text>
-                </Flex>
+                <div className="sl" key={slot}>
+                  <span>{t} · <span className={SRC_CLASS[src.id]}>{src.label}</span></span>
+                  {!readOnly ? <button type="button" onClick={openCarga}>Editar</button> : <i />}
+                  <b>{v || 'Sin cargar'}</b>
+                </div>
               )
             })}
-          </Flex>
-        </Box>
-      )}
+          </div>
+          {!readOnly && mates.length > 0 && (
+            <div className="cs">
+              <h3 className="t">Compañeros</h3>
+              <div className="mates">{mates.map((m) => <Link key={m.slug} to={`/jugador/${m.slug}`} title={m.name} aria-label={m.name}><Face player={m} /></Link>)}</div>
+            </div>
+          )}
+        </aside>
 
-      <Box px={{ base: 4, md: 6, lg: 10 }} pb={14}>
-        <Box maxW="1360px" mx="auto">
-          <Tabs index={tabIndex} onChange={(i) => goTab(tabs[i].id)} variant="unstyled" isLazy>
-            <Box overflowX="auto" mb={6} borderBottom="1px solid" borderColor="#2e2825">
-              <TabList gap={{ base: 5, md: 7 }}>
-                {tabs.map((t) => <Tab key={t.id} {...tabStyle}>{t.label}</Tab>)}
-              </TabList>
-            </Box>
-            <TabPanels>
-              <TabPanel p={0}>
-                {!hasStats ? <NoStats player={player} readOnly={readOnly} onSync={() => navigate('/sincronizacion')} /> : statsLoading ? (
-                  <Flex justify="center" py={12}><Spinner color="brand.amber" /></Flex>
-                ) : (
-                  <Flex direction="column" gap={5}>
-                    <Flex wrap="wrap" gap={5}>
-                      <Card title="Rating partido a partido" flex="999 1 560px">
-                        <RatingChart matches={feed} expected={apiSeason?.partidos}
-                          action={!readOnly && <CompleteHistoryButton club={club} season={year} onDone={reloadStats} />} />
-                      </Card>
-                      <Box flex="1 1 360px" minW={0} display="flex">
-                        <LastMatchPanel match={lastMatchOf(stats)} club={club} lastPlayed={latestPlayed(stats)} />
-                      </Box>
-                    </Flex>
-                    <StatAreas season={season} derived={derived} expected={apiSeason?.partidos} />
-                    <CompetitionList season={season} />
-                  </Flex>
-                )}
-              </TabPanel>
-              <TabPanel p={0}>
-                {!hasStats ? <NoStats player={player} readOnly={readOnly} onSync={() => navigate('/sincronizacion')} /> : statsLoading ? (
-                  <Flex justify="center" py={12}><Spinner color="brand.amber" /></Flex>
-                ) : <MatchLog key={slug} player={player} stats={stats} />}
-              </TabPanel>
-              <TabPanel p={0}>
-                {!hasStats ? <NoStats player={player} readOnly={readOnly} onSync={() => navigate('/sincronizacion')} /> : statsLoading ? (
-                  <Flex justify="center" py={12}><Spinner color="brand.amber" /></Flex>
-                ) : (
-                  <Flex direction="column" gap={5}>
-                    <SeasonBars seasons={stats.seasons} current={year} />
-                    <PlayerSeasons player={player} stats={stats} />
-                  </Flex>
-                )}
-              </TabPanel>
-              {!readOnly && <TabPanel p={0}>
-                <Box maxW="900px">
-                  {/* key={slug}: al saltar de un jugador a otro remonta el editor
-                      entero, así no quedan formularios con estado viejo. */}
-                  <MatchEditor key={slug} controller={controller} deleteDescription={deleteDescription} />
-                </Box>
-              </TabPanel>}
-            </TabPanels>
-          </Tabs>
-        </Box>
-      </Box>
-    </Box>
+        <div>
+          <div className="bar0">
+            <h2 className="t">Temporada {year}</h2>
+            {years.length > 1 && (
+              <div className="yseg" role="group" aria-label="Temporada">
+                {years.slice(0, 3).map((y) => <button type="button" key={y} aria-pressed={y === year} onClick={() => setPickedYear(y)}>{y}</button>)}
+              </div>
+            )}
+          </div>
+          {!hasStats ? (
+            <div className="empty">
+              {readOnly ? 'Todavía no hay estadísticas cargadas para este perfil.'
+                : isDT ? 'Los directores técnicos no tienen estadísticas de jugador. Sus partidos se cargan en «Cargar resultado».'
+                  : 'Este jugador no tiene ID de API-Football, así que no se le sincronizan estadísticas. Buscalo en Sincronización → IDs de API-Football.'}
+            </div>
+          ) : statsLoading ? <div className="loading"><div style={{ display: 'grid', justifyItems: 'center' }}><i />Cargando estadísticas…</div></div> : !season ? (
+            <div className="empty">Todavía no hay totales de {year}. Se cargan solos en la próxima sincronización.</div>
+          ) : (
+            <div className="bento">
+              <div className="s12 kt rv">
+                {[['Partidos', 'partidos'], ['Minutos', 'minutos', 0, true], ['Goles', 'goles'], ['Asistencias', 'asistencias'], ['Rating', 'rating', 2], ['Titular', 'titular']].map(([k, key, dec = 0, big]) => {
+                  const d = delta(season[key], prev?.[key], year - 1, dec)
+                  const v = num(season[key])
+                  return (
+                    <div key={k}>
+                      <span>{k}</span>
+                      <b style={key === 'rating' ? { color: 'var(--or)' } : undefined}>{v === null ? '—' : big ? fmtInt(v) : dec ? v.toFixed(dec) : v}</b>
+                      <small style={{ color: d ? d.c : 'var(--mute)' }}>{d ? d.t : `Sin dato de ${year - 1}`}</small>
+                      {spark(key)}
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="s7 box rv">
+                <div className="bh"><div><h2 className="t">Rating partido a partido</h2><p>Últimos 12 · el color es el resultado</p></div>{!readOnly && <CompleteHistory club={club} season={year} onDone={reloadStats} />}</div>
+                <RatingChart matches={feed} />
+              </div>
+              <div className="s5 box rv">
+                <div className="bh"><h2 className="t">Último partido</h2>{stats.last?.source === 'api' && <span className="tag s-auto">Automático</span>}</div>
+                <LastMatch match={lastMatchOf(stats)} club={club} isDT={isDT} />
+              </div>
+              {AREAS.map(([t, rows]) => (
+                <div className="s3 box cmpb rv" key={t}>
+                  <div className="bh"><h2 className="t" style={{ fontSize: 22 }}>{t}</h2>{prev && <span className="lgd"><span><i />{year}</span><span><i className="o" />{year - 1}</span></span>}</div>
+                  {rows.map(([l, k, u]) => {
+                    const v = areaVal(season, k)
+                    const w = areaVal(prev, k)
+                    const mx = Math.max(v || 0, w || 0) || 1
+                    const p = u ? null : per90(v, season.minutos)
+                    return (
+                      <div className="row" key={k}>
+                        <span>{l}{!u && p !== null && <span className="p9"> · {p.toFixed(2)} c/90&apos;</span>}</span>
+                        <b>{v === null ? '—' : `${v}${u || ''}`}</b>
+                        <div className="bb"><i style={{ width: `${((v || 0) / mx) * 100}%` }} />{w !== null && <i className="o" style={{ width: `${(w / mx) * 100}%` }} />}</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+              <div className="s12 box rv">
+                <div className="bh"><div><h2 className="t">Partidos {year}</h2><p>Tocá uno para ver su planilla</p></div></div>
+                <MatchLog key={`${slug}-${year}`} player={player} stats={stats} year={year} isDT={isDT} />
+              </div>
+              {comps.length > 0 && (
+                <div className="s6 box rv" style={{ paddingBottom: 18 }}>
+                  <div className="bh"><h2 className="t">Por competición</h2></div>
+                  <div className="cmp h"><span>Competición</span><span>PJ</span><span>G</span><span>A</span><span className="hm">Min</span><span className="hm">Rating</span></div>
+                  {comps.map((c) => (
+                    <div className="cmp" key={`${c.nombre}-${c.club}`}>
+                      <span style={{ fontWeight: 700 }}>{c.nombre}{c.club && <span style={{ display: 'block', color: 'var(--mute)', fontWeight: 500, fontSize: 12 }}>{c.club}</span>}</span>
+                      <b>{c.partidos ?? 0}</b><b>{c.goles ?? 0}</b><b>{c.asistencias ?? 0}</b><b className="hm">{fmtInt(c.minutos ?? 0)}</b>
+                      <b className="hm" style={{ color: 'var(--or)' }}>{num(c.rating) !== null ? Number(c.rating).toFixed(2) : '—'}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className={`${comps.length ? 's6' : 's12'} box rv`}>
+                <div className="bh"><h2 className="t">Temporadas</h2><ExportMenu name={exportFileName(player.slug, 'temporadas')} sheets={[exportSheets[1]]} /></div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="stt">
+                    <thead><tr><th>Año</th><th>PJ</th><th>Min</th><th>G</th><th>A</th><th>Rat</th></tr></thead>
+                    <tbody>
+                      {[...seasonYears].reverse().map((y) => {
+                        const s = stats.seasons[y]
+                        return (
+                          <tr key={y} className={y === year ? 'cur' : ''}>
+                            <td>{y}</td><td>{dash(s.partidos)}</td><td>{dash(s.minutos, fmtInt)}</td><td>{dash(s.goles)}</td><td>{dash(s.asistencias)}</td>
+                            <td style={{ color: 'var(--or)' }}>{dash(s.rating, (v) => Number(v).toFixed(2))}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {!readOnly && edit.drawer}
+      {readOnly && password.modal}
+      {carga && <CargaModal player={player} controller={controller} onClose={closeCarga} />}
+    </div>
   )
 }

@@ -1,152 +1,196 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import {
-  Box, Flex, Text, Input, InputGroup, InputRightElement, IconButton, Button, FormControl, FormLabel, Link, useToast,
-} from '@chakra-ui/react'
-import { FiEye, FiEyeOff } from 'react-icons/fi'
-import { motion, useReducedMotion } from 'framer-motion'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { useAuth, toLoginEmail } from '../lib/auth'
 import { auth, isFirebaseConfigured } from '../lib/firebase'
+import { rememberLoginPassword } from '../lib/loginMemory'
 import { useSplash } from '../components/ui/Splash'
 import NotConfigured from '../components/ui/NotConfigured'
-import BrandLogo from '../components/ui/BrandLogo'
-import loginArt from '../assets/fondo_led.webp'
+import PasswordInput from '../components/account/PasswordInput'
+import { BrandMark } from '../components/ui/BrandLogo'
+import { players } from '../data/players'
+import '../styles/d.css'
+import '../styles/pages/login.css'
 
-const MotionBox = motion(Box)
+// ─── LOGIN L3 "DOS PUERTAS" ──────────────────────────────────────
+// Primero se elige quién entra (jugador o equipo de LED Sports) y
+// después el formulario cambia de textos: usuario para jugadores,
+// email para el equipo. Olvidé la contraseña: al equipo le llega un
+// email; a un jugador se le explica que se la restablece el equipo.
 
-const fieldStyle = {
-  h: '48px', borderRadius: '10px', bg: '#151312', border: '1px solid', borderColor: 'brand.brownDark',
-  color: 'white', fontSize: '16px', _placeholder: { color: '#8c7f70' }, _hover: { borderColor: 'brand.gray' },
-  _focus: { borderColor: 'brand.orange', boxShadow: '0 0 0 3px rgba(249,160,63,.2)' },
+const COPY = {
+  player: {
+    id: 'Usuario', ph: 'tu_usuario', hint: 'Es el que te pasó el equipo de LED Sports.', mode: 'text',
+    badge: ['J', 'Entrás como jugador', 'Con el usuario que te pasó el equipo'],
+  },
+  staff: {
+    id: 'Email', ph: 'nombre@ledsports.com', hint: 'Tu email del equipo.', mode: 'email',
+    badge: ['E', 'Entrás como equipo LED Sports', 'Con tu email'],
+  },
 }
-const labelStyle = { fontFamily: 'mono', fontSize: '12px', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'brand.gray', mb: 2 }
 
-// ─── LOGIN ───────────────────────────────────────────────────────
-// La imagen de LED Sports a la izquierda (arriba en el celular) y el
-// formulario sobre fondo oscuro a la derecha, para que la frase no
-// quede tapada. Al entrar se reproduce la pantalla de carga.
-export default function LoginPage() {
-  const { user, loading, login } = useAuth()
-  const { play } = useSplash()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPw, setShowPw] = useState(false)
-  const [authLoading, setAuthLoading] = useState(false)
-  const location = useLocation()
-  const toast = useToast()
-  const reduceMotion = useReducedMotion()
+const DOOR_FACES = ['hector_fertoli', 'gonzalo_piovi', 'ivan_colman']
 
-  if (!isFirebaseConfigured) return <NotConfigured />
+function Forgot({ role, id }) {
+  const [state, setState] = useState('idle') // idle | sending | sent | error
+  const [error, setError] = useState('')
+  const value = id.trim()
+  const isStaff = role === 'staff' || value.includes('@')
 
-  // Ya logueado: volver a donde quería ir, o al inicio.
-  if (user) return <Navigate to={location.state?.from || '/'} replace />
-
-  const handleLogin = async (e) => {
-    e.preventDefault()
-    if (!email || !password) {
-      toast({ title: 'Completá usuario y contraseña', status: 'warning', duration: 3000 })
-      return
-    }
-    setAuthLoading(true)
+  if (!isStaff) {
+    return (
+      <div className="forgot">
+        <b>Pedísela al equipo</b>
+        <span>Las cuentas de jugador no tienen email. El equipo de LED Sports te la restablece desde el panel y, cuando entres, elegís una tuya.</span>
+      </div>
+    )
+  }
+  if (state === 'sent') {
+    return <div className="forgot" role="status"><b>✓ Listo</b><span>Revisá tu bandeja (y el spam). El link vence en una hora.</span></div>
+  }
+  const send = async () => {
+    if (!value) return
+    setState('sending'); setError('')
     try {
-      await login(email, password)
-      play()
+      await sendPasswordResetEmail(auth, toLoginEmail(value))
+      setState('sent')
     } catch (err) {
-      toast({ title: 'No se pudo ingresar', description: err.message, status: 'error', duration: 4000 })
+      setState('error'); setError(err.message || 'No se pudo enviar el email.')
     }
-    setAuthLoading(false)
+  }
+  return (
+    <div className="forgot">
+      <b>Te mandamos un link</b>
+      <span>Llega a <strong>{value || 'tu email'}</strong> para elegir una contraseña nueva.</span>
+      {error && <span className="msg err">{error}</span>}
+      <button type="button" className="btn2" onClick={send} disabled={!value || state === 'sending'}>
+        {!value ? 'Escribí tu email arriba' : state === 'sending' ? 'Enviando…' : 'Enviar el email'}
+      </button>
+    </div>
+  )
+}
+
+function LoginForm({ role, active }) {
+  const { login } = useAuth()
+  const { play } = useSplash()
+  const c = COPY[role]
+  const [id, setId] = useState('')
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState({ text: '', field: null })
+  const [caps, setCaps] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
+  const idRef = useRef(null)
+  const pwRef = useRef(null)
+
+  useEffect(() => {
+    if (!active) return undefined
+    const t = setTimeout(() => idRef.current?.focus(), 400)
+    return () => clearTimeout(t)
+  }, [active])
+
+  const fail = (text, field) => {
+    setErr({ text, field })
+    ;(field === 'pw' ? pwRef : idRef).current?.focus()
   }
 
-  const resetPassword = async () => {
-    if (!email) {
-      toast({ title: 'Escribí tu email arriba y volvé a tocar el enlace', status: 'info', duration: 4000 })
-      return
-    }
-    // Las cuentas de jugador no tienen un email real: no les llegaría.
-    if (!email.includes('@')) {
-      toast({
-        title: 'Pedile una contraseña nueva al equipo de LED Sports',
-        description: 'Te la restablecen desde el panel y en el próximo ingreso elegís una tuya.',
-        status: 'info', duration: 6000,
-      })
-      return
-    }
+  const submit = async (e) => {
+    e.preventDefault()
+    const v = id.trim()
+    if (!v) return fail(role === 'staff' ? 'Escribí tu email.' : 'Escribí tu usuario.', 'id')
+    if (role === 'staff' && !v.includes('@')) return fail('Eso no parece un email. Si sos jugador, tocá "← Cambiar" y elegí "Soy jugador".', 'id')
+    if (!pw) return fail('Escribí tu contraseña.', 'pw')
+    setErr({ text: '', field: null })
+    setBusy(true)
     try {
-      await sendPasswordResetEmail(auth, toLoginEmail(email))
-      toast({ title: 'Te enviamos un email para cambiar la contraseña', status: 'success', duration: 5000 })
-    } catch (err) {
-      toast({ title: 'No se pudo enviar el email', description: err.message, status: 'error', duration: 5000 })
+      rememberLoginPassword(pw)
+      await login(v, pw)
+      play()
+    } catch (error) {
+      rememberLoginPassword('')
+      setBusy(false)
+      setPw('')
+      fail(error.message || 'No se pudo ingresar.', 'pw')
     }
   }
 
   return (
-    <Flex minH="100vh" wrap="wrap" bg="#0d0c0b" color="white">
-      <MotionBox
-        role="img" aria-label="Los cagones no hacen historia · LED Sports"
-        flex="3 1 560px" minH={{ base: '260px', md: '320px' }}
-        bgImage={`url(${loginArt})`} bgSize="cover" bgPosition="center" bgRepeat="no-repeat"
-        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.04 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.9, ease: 'easeOut' }}
-      />
+    <form className="lf" noValidate onSubmit={submit}>
+      <label className="fl">
+        <span>{c.id}</span>
+        <div className="inp">
+          <input ref={idRef} name="id" value={id} placeholder={c.ph} autoComplete="username" autoCapitalize="none" autoCorrect="off"
+            spellCheck={false} inputMode={c.mode} aria-describedby={`idh-${role}`} aria-invalid={err.field === 'id' || undefined}
+            onChange={(e) => { setId(e.target.value); if (err.field === 'id') setErr({ text: '', field: null }) }} />
+        </div>
+        <span className="msg hint" id={`idh-${role}`}>{c.hint}</span>
+      </label>
+      <label className="fl">
+        <span>Contraseña</span>
+        <PasswordInput inputRef={pwRef} name="pw" value={pw} placeholder="••••••••" autoComplete="current-password"
+          invalid={err.field === 'pw'} onCaps={setCaps}
+          onChange={(e) => { setPw(e.target.value); if (err.field === 'pw') setErr({ text: '', field: null }) }} />
+        {caps && <span className="msg warn">⇪ Tenés las mayúsculas activadas</span>}
+      </label>
+      {err.text && <div className="msg err" role="alert">{err.text}</div>}
+      <button className="go" type="submit" aria-busy={busy || undefined}>
+        {busy ? <><span className="spin" />Entrando…</> : 'Ingresar'}
+      </button>
+      <button type="button" className="lnk" aria-expanded={forgot} onClick={() => setForgot((f) => !f)}>¿Olvidaste tu contraseña?</button>
+      {forgot && <Forgot role={role} id={id} />}
+    </form>
+  )
+}
 
-      <Flex
-        flex="2 1 380px" minW={0} align="center" justify="center"
-        px={{ base: 5, md: 12, xl: 16 }} py={12}
-        bg="#151312" borderLeft={{ md: '1px solid' }} borderColor="#2e2825"
-      >
-        <MotionBox
-          as="form" onSubmit={handleLogin} w="100%" maxW="380px" display="flex" flexDirection="column" gap={5.5}
-          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.15, ease: 'easeOut' }}
-        >
-          <Box>
-            <BrandLogo height="40px" fontSize="4xl" />
-            <Text as="h1" mt={3} fontFamily="heading" fontSize="46px" lineHeight={0.95} letterSpacing="0.01em">
-              Panel de administración
-            </Text>
-            <Text mt={2.5} fontSize="15px" color="brand.gray">
-              Jugadores: ingresá con tu usuario. Equipo de LED Sports: con tu email.
-            </Text>
-          </Box>
+export default function LoginPage() {
+  const { user } = useAuth()
+  const location = useLocation()
+  const [role, setRole] = useState(() => (location.hash === '#equipo' ? 'staff' : location.hash === '#jugador' ? 'player' : null))
+  const [shown, setShown] = useState(role)
 
-          <FormControl>
-            <FormLabel {...labelStyle}>Usuario o email</FormLabel>
-            <Input {...fieldStyle} type="text" value={email} onChange={(e) => setEmail(e.target.value.trim())}
-              placeholder="tu_usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-          </FormControl>
+  if (!isFirebaseConfigured) return <NotConfigured />
+  // Ya logueado: volver a donde quería ir, o al inicio.
+  if (user) return <Navigate to={location.state?.from || '/'} replace />
 
-          <FormControl>
-            <FormLabel {...labelStyle}>Contraseña</FormLabel>
-            <InputGroup>
-              <Input {...fieldStyle} pr="52px" type={showPw ? 'text' : 'password'} value={password}
-                onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
-              <InputRightElement h="48px" w="48px">
-                <IconButton
-                  size="sm" variant="ghost" color="brand.gray" _hover={{ color: 'white', bg: 'brand.brownLight' }}
-                  icon={showPw ? <FiEyeOff /> : <FiEye />}
-                  aria-label={showPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  onClick={() => setShowPw((v) => !v)}
-                />
-              </InputRightElement>
-            </InputGroup>
-          </FormControl>
+  const open = (r) => { setShown(r); setRole(r) }
+  const faces = DOOR_FACES.map((s) => players.find((p) => p.slug === s)).filter((p) => p?.photo)
+  const b = shown ? COPY[shown].badge : null
 
-          <Button
-            type="submit" w="100%" h="50px" borderRadius="10px" isLoading={authLoading || loading}
-            bg="brand.orange" color="brand.brown" _hover={{ bg: '#ffb35e' }} _active={{ bg: 'brand.orangeDark' }}
-            fontFamily="mono" fontSize="16px" fontWeight="600" letterSpacing="0.14em" textTransform="uppercase"
-          >
-            Ingresar
-          </Button>
-
-          <Link as="button" type="button" onClick={resetPassword} alignSelf="center" color="brand.orange" fontSize="14px">
-            ¿Olvidaste tu contraseña?
-          </Link>
-        </MotionBox>
-      </Flex>
-    </Flex>
+  return (
+    <div className="dz lg">
+      <div className="stripe" aria-hidden="true" />
+      <div className="wrap">
+        <div className="brand"><BrandMark /><p>Panel de resultados</p></div>
+        <div className="stage">
+          <section className="ask" aria-hidden={role !== null}>
+            <h1 className="t">¿Quién entra?</h1>
+            <div className="doors">
+              <button type="button" className="door" onClick={() => open('player')} tabIndex={role ? -1 : 0}>
+                <small>Jugadores</small><b>Soy<br />jugador</b>
+                <span>Tu ficha, tus partidos y cómo se ve tu landing.</span>
+                <span className="arr"><i>→</i>Entrar</span>
+                <span className="ph" aria-hidden="true">{faces.map((p) => <img key={p.slug} src={p.photo} alt="" />)}</span>
+              </button>
+              <button type="button" className="door" onClick={() => open('staff')} tabIndex={role ? -1 : 0}>
+                <small>Equipo</small><b>Equipo<br />LED Sports</b>
+                <span>El panel completo: jugadores, clubes, estadísticas y sincronización.</span>
+                <span className="arr"><i>→</i>Entrar</span>
+                <span className="ui" aria-hidden="true"><i /><i /><i /><i /></span>
+              </button>
+            </div>
+          </section>
+          <section className="pane r" aria-hidden={role === null}>
+            {shown && (
+              <div className="bx">
+                <button type="button" className="back" onClick={() => setRole(null)} tabIndex={role ? 0 : -1}>← Cambiar</button>
+                <div className="badge"><i>{b[0]}</i><div><b>{b[1]}</b><span>{b[2]}</span></div></div>
+                <LoginForm key={shown} role={shown} active={role !== null} />
+              </div>
+            )}
+          </section>
+        </div>
+        <p className="foot2">LED Sports · Panel de resultados</p>
+      </div>
+    </div>
   )
 }

@@ -66,7 +66,7 @@ export function useClubMatches(clubId) {
 
   // Devuelve true si se guardó, para que la vista sepa si cerrar el
   // formulario o dejarlo abierto con lo que se estaba cargando.
-  const saveMatch = useCallback(async (slot, form, shieldFiles) => {
+  const saveMatch = useCallback(async (slot, form, shieldFiles, { quiet = false } = {}) => {
     if (!slugs.length) return false
     setSaving(true)
     try {
@@ -81,7 +81,7 @@ export function useClubMatches(clubId) {
 
       setMatches((prev) => ({ ...prev, [slot]: payload }))
       setOutOfSync((prev) => ({ ...prev, [slot]: false }))
-      toast({
+      if (!quiet) toast({
         title: `Actualizado en ${slugs.length} ${slugs.length === 1 ? 'jugador' : 'jugadores'}`,
         status: 'success',
         duration: 3000,
@@ -96,7 +96,7 @@ export function useClubMatches(clubId) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slugs])
 
-  const deleteMatch = useCallback(async (slot) => {
+  const deleteMatch = useCallback(async (slot, { quiet = false } = {}) => {
     if (!slugs.length) return
     try {
       const batch = writeBatch(db)
@@ -105,14 +105,16 @@ export function useClubMatches(clubId) {
 
       setMatches((prev) => ({ ...prev, [slot]: {} }))
       setOutOfSync((prev) => ({ ...prev, [slot]: false }))
-      toast({
+      if (!quiet) toast({
         title: `Eliminado en ${slugs.length} ${slugs.length === 1 ? 'jugador' : 'jugadores'}`,
         status: 'info',
         duration: 3000,
       })
     } catch (err) {
       toast({ title: 'No se pudo eliminar', description: err.message, status: 'error', duration: 5000 })
+      return false
     }
+    return true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slugs])
 

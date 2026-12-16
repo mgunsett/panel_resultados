@@ -39,3 +39,11 @@ export default function BrandLogo({ height = '40px', fontSize = 'xl' }) {
     />
   )
 }
+
+// Logo para pantallas del estilo D (login, primer ingreso, carga).
+export function BrandMark({ className }) {
+  const [failed, setFailed] = useState(false)
+  return failed
+    ? <span className={`wm ${className || ''}`}><b>LED</b> SPORTS</span>
+    : <img className={className} src={LOGO_SRC} alt="LED Sports" onError={() => setFailed(true)} />
+}
