@@ -13,6 +13,7 @@ import { exportFileName } from '../lib/exporters'
 import { currentYear, dash, fillSeason, fmtInt, lastMatchOf, num, per90, resultOf, seasonFeed, seasonMatches, shortDate, slotSource } from '../lib/profileData'
 import NotFoundNotice from '../components/ui/NotFoundNotice'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
+import PersonalData from '../components/players/PersonalData'
 import { useRoster } from '../lib/rosterStore'
 import { useAuth } from '../lib/auth'
 import MatchEditor from '../components/match/MatchEditor'
@@ -313,6 +314,7 @@ export default function PlayerDetailPage() {
           <div className="in">
             <div className="club">{[club?.name || 'Sin club', club?.country].filter(Boolean).join(' · ')}</div>
             <h1 className="t">{player.name}</h1>
+            <PersonalData profile={player.profile} layout="grid" onEdit={readOnly ? undefined : () => edit.open('profile')} />
             <div className="rs"><span className={`tag st-${status.id}`}>{status.label}</span> {status.reason}</div>
             <div className="acts">
               {!readOnly && <button type="button" className="btn" onClick={openCarga}>Cargar resultado <span>→</span></button>}

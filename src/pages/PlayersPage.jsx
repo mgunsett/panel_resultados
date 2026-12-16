@@ -5,6 +5,7 @@ import { useSyncAll } from '../lib/syncContext'
 import { playerLinks } from '../data/players'
 import { matchesQuery } from '../components/home/PlayerSearch'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
+import PersonalData from '../components/players/PersonalData'
 import { dash, fmtInt, num, per90, recentForm, resultOf, rivalLabel, shortDate, slotSource, slotView } from '../lib/profileData'
 import { Face, Crest, Lupa, Loading } from '../components/d/bits'
 import '../styles/pages/players.css'
@@ -92,6 +93,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
         <div className="in">
           <div className="club"><Crest club={club} />{[club?.name || 'Sin club', club?.competition, club?.country].filter(Boolean).join(' · ')}</div>
           <h2 className="t">{player.name}</h2>
+          <PersonalData profile={player.profile} onEdit={() => edit.open('profile')} />
           <div className="status"><span className={`tag ${STATUS_CLASS[status.id]}`}>{status.label}</span>{status.reason}</div>
           <div className="acts">
             <button type="button" className="btn" onClick={() => navigate(`/jugador/${player.slug}`)}>Ver estadísticas completas →</button>
