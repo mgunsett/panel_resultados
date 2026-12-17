@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { buildStoryData } from '../../lib/storyData'
 import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
 import { cutoutFrom, loadFichaCutout, loadSilhouette } from '../../lib/cutout'
@@ -314,7 +315,9 @@ export default function StoryMaker({ player, club, stats, disabled }) {
       <button type="button" className="btn" onClick={() => setOpen(true)} disabled={disabled}>
         Crear mi historia <span>↗</span>
       </button>
-      {open && <StoryModal player={player} club={club} data={data} onClose={() => setOpen(false)} />}
+      {/* La ventana va directo al <body>: dentro de la franja (que tiene
+          animación y overflow) quedaba recortada en vez de cubrir la pantalla. */}
+      {open && createPortal(<div className="dz"><StoryModal player={player} club={club} data={data} onClose={() => setOpen(false)} /></div>, document.body)}
     </section>
   )
 }
