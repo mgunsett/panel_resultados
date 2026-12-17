@@ -13,11 +13,11 @@ import * as doble from './story/designs/doble'
 import * as carta from './story/designs/carta'
 import * as marcador from './story/designs/marcador'
 import * as collage from './story/designs/collage'
-import * as arco from './story/designs/arco'
+import * as neon from './story/designs/neon'
 
 export { W, H } from './story/kit'
 
-const BY_ID = { estadio, doble, carta, marcador, collage, arco }
+const BY_ID = { estadio, doble, carta, marcador, collage, neon }
 
 export const DESIGNS = [
   { id: 'estadio', name: 'Estadio' },
@@ -25,7 +25,7 @@ export const DESIGNS = [
   { id: 'carta', name: 'Carta' },
   { id: 'marcador', name: 'Marcador' },
   { id: 'collage', name: 'Collage' },
-  { id: 'arco', name: 'Arco' },
+  { id: 'neon', name: 'Neón' },
 ]
 
 export function drawStory(canvas, { design = 'estadio', kind, data, ...opts }) {
