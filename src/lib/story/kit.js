@@ -166,9 +166,11 @@ export function createKit(x, data, opts) {
   // Con recorte: dónde poner la foto para que el jugador quede centrado
   // en `cx`, con la cabeza en `top` y `h` de alto. Altura y zoom lo mueven.
   const hasCut = Boolean(img && cut && personBox(cut))
-  const personRect = (cx, top, h) => {
+  const personRect = (cx, top, h, maxW) => {
     if (!hasCut) return null
     const b = personBox(cut)
+    // Con maxW, un jugador muy ancho (brazos abiertos, en carrera) se achica.
+    if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) h *= maxW / pw }
     const ph = h * zoom
     const rh = ph / b.h; const rw = (rh * img.width) / img.height
     const y = top + (fy - 0.3) * 600 - b.y * rh

@@ -1,6 +1,6 @@
 // ─── HISTORIA DE INSTAGRAM (1080 × 1920) ─────────────────────────
 // Se dibuja en un <canvas> en el navegador del jugador: la foto que
-// suba no sale de su teléfono. Seis diseños, cada uno con dos
+// suba no sale de su teléfono. Siete diseños, cada uno con dos
 // versiones: último partido y rewind del año. El kit (story/kit.js)
 // tiene lo común; cada diseño vive en story/designs/. Con el recorte
 // del jugador (foto sin fondo) se arman los efectos de profundidad; sin
@@ -13,11 +13,12 @@ import * as doble from './story/designs/doble'
 import * as carta from './story/designs/carta'
 import * as marcador from './story/designs/marcador'
 import * as collage from './story/designs/collage'
-import * as neon from './story/designs/neon'
+import * as bandas from './story/designs/bandas'
+import * as titular from './story/designs/titular'
 
 export { W, H } from './story/kit'
 
-const BY_ID = { estadio, doble, carta, marcador, collage, neon }
+const BY_ID = { estadio, doble, carta, marcador, collage, bandas, titular }
 
 export const DESIGNS = [
   { id: 'estadio', name: 'Estadio' },
@@ -25,7 +26,8 @@ export const DESIGNS = [
   { id: 'carta', name: 'Carta' },
   { id: 'marcador', name: 'Marcador' },
   { id: 'collage', name: 'Collage' },
-  { id: 'neon', name: 'Neón' },
+  { id: 'bandas', name: 'Bandas' },
+  { id: 'titular', name: 'Titular' },
 ]
 
 export function drawStory(canvas, { design = 'estadio', kind, data, ...opts }) {
