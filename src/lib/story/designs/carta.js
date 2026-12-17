@@ -7,6 +7,10 @@ import { AF, BF, C, H, W, rng } from '../kit'
 
 const GOLD = '#ffd28a'
 const L0 = 120; const R0 = 960; const T0 = 250; const B0 = 1590
+// La línea debajo del nombre: la foto nunca pasa de acá hacia abajo,
+// aunque el jugador la corra o la agrande.
+const LINE = 1162
+const clipAbove = (x) => { x.beginPath(); x.rect(L0, 0, R0 - L0, LINE); x.clip() }
 
 function shape(x, inset = 0) {
   const l = L0 + inset; const r = R0 - inset; const t = T0 + inset; const b = B0 - inset; const cx = W / 2
@@ -63,13 +67,14 @@ function card(k, big, bigLab, attrs) {
   // Jugador: dentro de la carta y saliendo por arriba.
   const pr = k.personRect(575, T0 - 30, 820)
   if (pr) {
-    x.save(); shape(x, 0); x.clip(); k.drawMain(pr, 40)
+    x.save(); shape(x, 0); x.clip(); clipAbove(x); k.drawMain(pr, 40)
     x.fillStyle = k.lin(0, 820, 0, 1060, [[0, 'rgba(27,16,6,0)'], [1, 'rgba(27,16,6,.98)']]); x.fillRect(L0, 820, R0 - L0, 250)
+    x.fillStyle = 'rgba(27,16,6,.98)'; x.fillRect(L0, 1068, R0 - L0, LINE - 1068)
     x.restore()
     border(k)
     k.drawMain(pr, 40, () => x.rect(L0 + 40, 0, R0 - L0 - 80, T0 + 44))
   } else {
-    x.save(); shape(x, 0); x.clip()
+    x.save(); shape(x, 0); x.clip(); clipAbove(x)
     k.photo(L0, T0, R0 - L0, 820)
     x.fillStyle = k.lin(0, 760, 0, 1070, [[0, 'rgba(27,16,6,0)'], [1, 'rgba(27,16,6,.98)']]); x.fillRect(L0, 760, R0 - L0, 320)
     x.fillStyle = k.lin(L0, 0, L0 + 380, 0, [[0, 'rgba(27,16,6,.85)'], [1, 'rgba(27,16,6,0)']]); x.fillRect(L0, T0, 380, 820)
@@ -95,7 +100,7 @@ function card(k, big, bigLab, attrs) {
   k.layer('name', [W / 2 - nw / 2, 1130 - ns * 0.76, nw, ns * 0.78], () => {
     x.font = `400 ${ns}px ${AF}`; x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(name, W / 2, 1130)
   })
-  x.fillStyle = 'rgba(255,210,138,.55)'; x.fillRect(220, 1162, 640, 2)
+  x.fillStyle = 'rgba(255,210,138,.55)'; x.fillRect(220, LINE, 640, 2)
   // Atributos 2 × 3 (o 2 × 2, 2 × 1 si eligió menos).
   const list = attrs.slice(0, 6)
   if (list.length) {
