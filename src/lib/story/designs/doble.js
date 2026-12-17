@@ -23,6 +23,25 @@ function exposure(k, r) {
   return c
 }
 
+// La silueta subida, grande a la derecha, en tonos naranjas.
+function tinted(sil) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const cx = c.getContext('2d')
+  const h = 1400; const w = (sil.width * h) / sil.height
+  const X = 730 - w * 0.52; const Y = 110
+  cx.filter = 'grayscale(1) contrast(1.15)'
+  cx.drawImage(sil, X, Y, w, h)
+  cx.filter = 'none'
+  cx.globalCompositeOperation = 'source-atop'
+  cx.fillStyle = 'rgba(242,138,18,.55)'; cx.fillRect(0, 0, W, H)
+  // Se desvanece hacia abajo.
+  cx.globalCompositeOperation = 'destination-out'
+  const g = cx.createLinearGradient(0, Y + h - 380, 0, Y + h)
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)')
+  cx.fillStyle = g; cx.fillRect(0, Y + h - 380, W, 380)
+  return c
+}
+
 function base(k, big, kicker, bigLab) {
   const { x } = k
   x.fillStyle = C.cream; x.fillRect(0, 0, W, H)
@@ -38,8 +57,13 @@ function base(k, big, kicker, bigLab) {
 
   const ghost = k.personRect(700, 120, 1500)
   const main = k.personRect(470, 360, 980)
-  if (ghost && main && k.mainCut) {
+  if (k.silhouette) {
+    // Silueta propia del jugador (de espaldas, con su nombre y número).
+    x.save(); x.globalAlpha = 0.95; x.globalCompositeOperation = 'multiply'; x.drawImage(tinted(k.silhouette), 0, 0); x.restore()
+  } else if (ghost && k.mainCut) {
     x.save(); x.globalAlpha = 0.9; x.globalCompositeOperation = 'multiply'; x.drawImage(exposure(k, ghost), 0, 0); x.restore()
+  }
+  if (main && k.mainCut) {
     x.save(); k.shadow('rgba(70,30,0,.35)', 50, 16, 24); k.drawMain(main); x.restore()
   } else {
     // Sin recorte: la foto en un arco de esquinas redondeadas.

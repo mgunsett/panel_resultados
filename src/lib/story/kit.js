@@ -114,7 +114,7 @@ function darkWordmark(img) {
 
 export function createKit(x, data, opts) {
   const { player: P, last: L, season: S } = data
-  const { img, cut, crest, rivalCrest, wordmark, fy = 0.3, zoom = 1 } = opts
+  const { img, cut, crest, rivalCrest, wordmark, silhouette, fy = 0.3, zoom = 1 } = opts
 
   const fit = (t, font, max, size, min = 24) => {
     let s = size
@@ -269,6 +269,6 @@ export function createKit(x, data, opts) {
     photo, placeholder, rectOf: img ? rectOf : () => null, hasCut, personRect, drawImg, drawCut, drawMain, blurred, grain,
     fitImg, ourCrest, theirCrest, mark, initialsBadge,
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
-    mainCut: hasCut ? mainPerson(cut).only : null,
+    mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null,
   }
 }

@@ -23,6 +23,11 @@ export function fichaCutoutUrl(photo) {
 
 export const loadFichaCutout = (photo) => loadImage(fichaCutoutUrl(photo))
 
+// Silueta opcional para el diseño Doble (por ejemplo, el jugador de
+// espaldas con su nombre y número), ya sin fondo:
+// public/players/silueta/<slug>.webp. Si no está, el diseño usa el recorte.
+export const loadSilhouette = (slug) => (slug ? loadImage(`/players/silueta/${slug}.webp`) : Promise.resolve(null))
+
 let segmenterPromise = null
 function segmenter() {
   if (!segmenterPromise) {

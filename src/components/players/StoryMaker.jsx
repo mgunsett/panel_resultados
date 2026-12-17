@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildStoryData } from '../../lib/storyData'
 import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
-import { cutoutFrom, loadFichaCutout } from '../../lib/cutout'
+import { cutoutFrom, loadFichaCutout, loadSilhouette } from '../../lib/cutout'
 import { clubs } from '../../data/clubs'
 import '../../styles/pages/story.css'
 
@@ -61,19 +61,19 @@ function StoryModal({ player, club, data, onClose }) {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo), loadImage(rivalCrestSrc(data.last))]).then(([, ficha, crest, wordmark, fichaCut, rivalCrest]) => {
+    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo), loadImage(rivalCrestSrc(data.last)), loadSilhouette(player.slug)]).then(([, ficha, crest, wordmark, fichaCut, rivalCrest, silhouette]) => {
       if (!alive) return
       setFichaFailed(Boolean(player.photo) && !ficha)
-      setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, rivalCrest, wordmark, ready: true }))
+      setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, rivalCrest, silhouette, wordmark, ready: true }))
     })
     return () => { alive = false }
-  }, [player.photo, club?.crest, data.last])
+  }, [player.photo, player.slug, club?.crest, data.last])
 
   const img = source === 'upload' ? imgs.upload : imgs.ficha
   const cut = source === 'upload' ? imgs.uploadCut : imgs.fichaCut
   useEffect(() => {
     if (!imgs.ready || !canvasRef.current) return
-    drawStory(canvasRef.current, { design, kind, data, img, cut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
+    drawStory(canvasRef.current, { design, kind, data, img, cut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, silhouette: imgs.silhouette, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
   }, [imgs, img, cut, design, kind, data, fy, zoom])
 
   const onFile = async (e) => {
