@@ -22,7 +22,11 @@
    y los pasos a la derecha. Celu: pantalla completa, la vista previa
    queda fija arriba mientras se ajusta y el botón de descarga abajo. */
 html .fmodal.stm{
-  .mb{width:min(1120px,100%)}
+  /* Base de la ventana (va en un portal, fuera de .pg-fic). */
+  position:fixed;inset:0;z-index:1000;background:#000d;display:grid;place-items:start center;padding:24px 16px;overflow-y:auto;overscroll-behavior:contain;animation:dfade .25s;
+  .mb{width:min(1120px,100%);background:var(--bg);border:1.5px solid var(--rule);box-shadow:8px 8px 0 var(--or);padding:18px;animation:drv .4s var(--e)}
+  .dh{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:3px solid var(--rule);padding-bottom:10px;margin-bottom:16px}
+  .dh h2{font-size:38px}.dh .x{width:44px;height:44px;background:var(--ink);color:#121110;font-size:22px;flex:none}
   .stg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:start}
   .pvw{position:sticky;top:0;display:grid;gap:10px;justify-items:center}
   .pv{position:relative;height:min(calc(100vh - 170px),760px);aspect-ratio:9/16;border:1.5px solid var(--rule);box-shadow:8px 8px 0 var(--or);background:#000;user-select:none}
