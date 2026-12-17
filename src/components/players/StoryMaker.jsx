@@ -1,24 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { buildStoryData } from '../../lib/storyData'
-import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
+import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts, usedStats } from '../../lib/storyDesigns'
+import { MAX_STATS, POS_NAME, positionOf, statOptions, suggestedStats } from '../../lib/story/stats'
 import { cutoutFrom, loadFichaCutout, loadSilhouette } from '../../lib/cutout'
 import { clubs } from '../../data/clubs'
 import '../../styles/pages/story.css'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
 // Botón para la ficha + ventana con la vista previa y las opciones:
-// último partido o rewind del año, diseño (con miniaturas), foto (la de
-// la ficha o una que suba) y encuadre: la foto se mueve arrastrándola
-// en la vista previa (o con dos dedos / la rueda para el tamaño) y
-// también con los controles. Todo se dibuja en el navegador: la foto
-// subida no se guarda en ningún lado.
+// último partido o rewind del año, diseño (con miniaturas), qué datos
+// mostrar (con sugeridos según la posición), foto (la de la ficha o una
+// que suba) y encuadre. En la vista previa se elige qué mover (la foto,
+// el nombre, el número grande o los datos) tocándolo o con los botones,
+// y se arrastra (dos dedos / la rueda para el tamaño); también con los
+// controles. Todo se dibuja en el navegador: la foto subida no se
+// guarda en ningún lado, y lo que se elige tampoco.
 
 const WORDMARK = '/brand/led-sports-horizontal.webp'
 const PAN_X = 540
 const PAN_Y = 800
 const ZOOM_MIN = 60
 const ZOOM_MAX = 200
+// Nombre, número grande y datos: cuánto se corren y se agrandan.
+const LAYER_X = 600
+const LAYER_Y = 1000
+const SCALE_MIN = 40
+const SCALE_MAX = 200
+const LAYER_NAMES = { photo: 'Foto', name: 'Nombre', hero: 'Número', stats: 'Datos' }
+const NO_MOVE = { x: 0, y: 0, s: 1 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
@@ -53,7 +63,7 @@ function Range({ id, label, value, min, max, onChange, format }) {
 
 // Miniaturas de los diseños: se dibujan en un canvas grande que no se
 // muestra y se achican. Se rehacen un rato después del último cambio.
-function useThumbs(params, ready) {
+function useThumbs(params, layersBy, kind, ready) {
   const refs = useRef({})
   const big = useRef(null)
   useEffect(() => {
@@ -66,7 +76,7 @@ function useThumbs(params, ready) {
         const c = refs.current[d.id]
         if (!c) continue
         try {
-          drawStory(big.current, { ...params, design: d.id })
+          drawStory(big.current, { ...params, design: d.id, layers: layersBy[`${d.id}-${kind}`] })
           const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'
           cx.clearRect(0, 0, c.width, c.height); cx.drawImage(big.current, 0, 0, c.width, c.height)
         } catch { /* una miniatura que falla no frena las demás */ }
@@ -74,7 +84,7 @@ function useThumbs(params, ready) {
       }
     }, 450)
     return () => { cancel = true; clearTimeout(t) }
-  }, [params, ready])
+  }, [params, layersBy, kind, ready])
   return refs
 }
 
@@ -91,6 +101,12 @@ export function StoryModal({ player, club, data, onClose }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  // Datos elegidos (claves, en orden) para cada tipo de historia.
+  const [statKeys, setStatKeys] = useState(() => ({ last: suggestedStats(data, 'last'), year: suggestedStats(data, 'year') }))
+  // Nombre, número y datos movidos: por diseño y tipo ({ x, y, s }).
+  const [layersBy, setLayersBy] = useState({})
+  const [target, setTarget] = useState('photo')
+  const [placed, setPlaced] = useState({})
   const uploadUrl = useRef(null)
 
   useEffect(() => {
@@ -120,31 +136,74 @@ export function StoryModal({ player, club, data, onClose }) {
   const cut = source === 'upload' ? imgs.uploadCut : imgs.fichaCut
   const params = useMemo(() => ({
     kind, data, img, cut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, silhouette: imgs.silhouette, wordmark: imgs.wordmark,
-    px: pan.x, py: pan.y, zoom: zoom / 100,
-  }), [kind, data, img, cut, imgs.crest, imgs.rivalCrest, imgs.silhouette, imgs.wordmark, pan, zoom])
+    px: pan.x, py: pan.y, zoom: zoom / 100, stats: statKeys[kind],
+  }), [kind, data, img, cut, imgs.crest, imgs.rivalCrest, imgs.silhouette, imgs.wordmark, pan, zoom, statKeys])
 
+  const layerKey = `${design}-${kind}`
+  const layers = layersBy[layerKey]
   useEffect(() => {
     if (!imgs.ready || !canvasRef.current) return undefined
-    const id = requestAnimationFrame(() => drawStory(canvasRef.current, { ...params, design }))
+    const id = requestAnimationFrame(() => {
+      const p = drawStory(canvasRef.current, { ...params, design, layers })
+      setPlaced((old) => (JSON.stringify(old) === JSON.stringify(p) ? old : p))
+    })
     return () => cancelAnimationFrame(id)
-  }, [imgs.ready, params, design])
+  }, [imgs.ready, params, design, layers])
 
-  const thumbs = useThumbs(params, imgs.ready && !dragging)
+  const thumbs = useThumbs(params, layersBy, kind, imgs.ready && !dragging)
+
+  // Lo que se puede mover en este diseño (la foto siempre).
+  const targets = ['photo', ...['name', 'hero', 'stats'].filter((id) => placed[id])]
+  const tgt = targets.includes(target) ? target : 'photo'
+  const lay = (layers && layers[tgt]) || NO_MOVE
+  const setLayer = useCallback((id, fn) => setLayersBy((all) => {
+    const cur = all[layerKey] || {}
+    return { ...all, [layerKey]: { ...cur, [id]: fn(cur[id] || NO_MOVE) } }
+  }), [layerKey])
+  const moveLayer = (id, x, y) => setLayer(id, (l) => ({ ...l, x: clamp(Math.round(x), -LAYER_X, LAYER_X), y: clamp(Math.round(y), -LAYER_Y, LAYER_Y) }))
+  const scaleLayer = (id, pctV) => setLayer(id, (l) => ({ ...l, s: clamp(Math.round(pctV), SCALE_MIN, SCALE_MAX) / 100 }))
 
   const reset = useCallback(() => { setPan({ x: 0, y: 0 }); setZoom(100) }, [])
+  const resetTarget = () => {
+    if (tgt === 'photo') reset()
+    else setLayersBy((all) => ({ ...all, [layerKey]: { ...(all[layerKey] || {}), [tgt]: NO_MOVE } }))
+  }
+  const resetAll = () => { reset(); setLayersBy((all) => ({ ...all, [layerKey]: {} })) }
 
-  // ── Mover la foto en la vista previa ──
+  // Tamaño del elemento elegido (en %), sea la foto o una capa.
+  const sizeOf = () => (tgt === 'photo' ? zoom : Math.round(lay.s * 100))
+  const setSize = (v) => (tgt === 'photo' ? setZoom(clamp(Math.round(v), ZOOM_MIN, ZOOM_MAX)) : scaleLayer(tgt, v))
+
+  // ── Mover en la vista previa ──
+  // Arrastrar mueve lo elegido; un toque sin arrastrar elige lo que está
+  // debajo del dedo (nombre, número o datos; si no hay nada, la foto).
   const pointers = useRef(new Map())
   const gesture = useRef(null)
   const toStory = () => W / (canvasRef.current?.clientWidth || W)
+  const storyPoint = (e) => {
+    const r = canvasRef.current.getBoundingClientRect()
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }
+  }
+  const hitTest = (pt) => {
+    // Primero lo más chico: así se puede tocar el nombre aunque esté
+    // dentro de la caja de los datos.
+    const hits = ['name', 'hero', 'stats'].filter((id) => {
+      const b = placed[id]
+      return b && pt.x >= b.x0 - 20 && pt.x <= b.x1 + 20 && pt.y >= b.y0 - 20 && pt.y <= b.y1 + 20
+    }).sort((a, b) => {
+      const A = placed[a]; const B = placed[b]
+      return (A.x1 - A.x0) * (A.y1 - A.y0) - (B.x1 - B.x0) * (B.y1 - B.y0)
+    })
+    return hits[0] || 'photo'
+  }
+  const startOf = (p) => ({ x: p.x, y: p.y, sx: p.x, sy: p.y, pan, lay, moved: false })
   const onPointerDown = (e) => {
-    if (!img) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const pts = [...pointers.current.values()]
     gesture.current = pts.length === 2
-      ? { pinch: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom }
-      : { x: e.clientX, y: e.clientY, pan }
+      ? { pinch: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), size: sizeOf(), moved: true }
+      : { ...startOf({ x: e.clientX, y: e.clientY }), pt: storyPoint(e) }
     setDragging(true)
   }
   const onPointerMove = (e) => {
@@ -154,27 +213,52 @@ export function StoryModal({ player, club, data, onClose }) {
     const g = gesture.current
     if (g.pinch && pts.length === 2) {
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
-      setZoom(clamp(Math.round((g.zoom * d) / g.pinch), ZOOM_MIN, ZOOM_MAX))
+      setSize((g.size * d) / g.pinch)
     } else if (!g.pinch) {
-      const k = toStory()
-      setPan({ x: clamp(Math.round(g.pan.x + (e.clientX - g.x) * k), -PAN_X, PAN_X), y: clamp(Math.round(g.pan.y + (e.clientY - g.y) * k), -PAN_Y, PAN_Y) })
+      if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 6) return
+      g.moved = true
+      const k = toStory(); const dx = (e.clientX - g.x) * k; const dy = (e.clientY - g.y) * k
+      if (tgt === 'photo') {
+        if (img) setPan({ x: clamp(Math.round(g.pan.x + dx), -PAN_X, PAN_X), y: clamp(Math.round(g.pan.y + dy), -PAN_Y, PAN_Y) })
+      } else moveLayer(tgt, g.lay.x + dx, g.lay.y + dy)
     }
   }
   const onPointerUp = (e) => {
+    const g = gesture.current
+    if (g && !g.moved && !g.pinch && e.type === 'pointerup') setTarget(hitTest(g.pt))
     pointers.current.delete(e.pointerId)
     if (pointers.current.size === 1) {
       const [p] = [...pointers.current.values()]
-      gesture.current = { x: p.x, y: p.y, pan }
+      gesture.current = { ...startOf(p), moved: true }
     } else if (!pointers.current.size) { gesture.current = null; setDragging(false) }
   }
   // Rueda del mouse: tamaño. Se registra a mano para poder frenar el scroll.
+  const wheelRef = useRef(null)
+  wheelRef.current = (e) => {
+    if (tgt === 'photo' && !img) return
+    e.preventDefault(); setSize(sizeOf() - e.deltaY * 0.08)
+  }
   useEffect(() => {
     const c = canvasRef.current
     if (!c) return undefined
-    const wheel = (e) => { if (!img) return; e.preventDefault(); setZoom((z) => clamp(Math.round(z - e.deltaY * 0.08), ZOOM_MIN, ZOOM_MAX)) }
+    const wheel = (e) => wheelRef.current(e)
     c.addEventListener('wheel', wheel, { passive: false })
     return () => c.removeEventListener('wheel', wheel)
-  }, [img])
+  }, [])
+
+  // ── Datos ──
+  const options = useMemo(() => statOptions(data, kind), [data, kind])
+  const chosen = statKeys[kind]
+  const shown = usedStats(design, kind, chosen)
+  const toggleStat = (k) => setStatKeys((all) => {
+    const cur = all[kind]
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : cur.length >= MAX_STATS ? cur : [...cur, k]
+    return { ...all, [kind]: next }
+  })
+  const suggested = suggestedStats(data, kind)
+  const isSuggested = suggested.join() === chosen.join()
+  const pos = positionOf(data)
+  const fitsN = shown.length
 
   const onFile = async (e) => {
     const f = e.target.files?.[0]
@@ -223,7 +307,11 @@ export function StoryModal({ player, club, data, onClose }) {
     : source === 'upload' && imgs.cutting ? 'Recortando tu foto para los efectos… (la primera vez tarda unos segundos)'
       : source === 'upload' && imgs.upload && !imgs.uploadCut ? 'No pudimos recortar esta foto: la historia sale sin el efecto de profundidad.'
         : 'La foto que subas sólo se usa para armar la imagen: no se guarda.'
-  const moved = pan.x || pan.y || zoom !== 100
+  const moved = tgt === 'photo' ? Boolean(pan.x || pan.y || zoom !== 100) : Boolean(lay.x || lay.y || lay.s !== 1)
+  const anyMoved = Boolean(pan.x || pan.y || zoom !== 100 || Object.values(layers || {}).some((l) => l.x || l.y || l.s !== 1))
+  const box = tgt !== 'photo' && placed[tgt]
+  const fmtX = (v) => (v > 0 ? `→ ${v}` : v < 0 ? `← ${-v}` : 'centro')
+  const fmtY = (v) => (v > 0 ? `↓ ${v}` : v < 0 ? `↑ ${-v}` : 'centro')
 
   return (
     <div className="fmodal stm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -231,12 +319,18 @@ export function StoryModal({ player, club, data, onClose }) {
         <div className="dh"><h2 className="t">Crear mi historia</h2><button type="button" ref={closeRef} className="x" aria-label="Cerrar" onClick={onClose}>×</button></div>
         <div className="stg">
           <div className="pvw">
-            <div className={`pv${dragging ? ' drag' : ''}${img ? ' can' : ''}`}>
+            <div className={`pv${dragging ? ' drag' : ''}${img || tgt !== 'photo' ? ' can' : ''}`}>
               <canvas ref={canvasRef} width={W} height={H} role="img" aria-label="Vista previa de la historia"
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
+              {/* Marca de lo que se está moviendo (no sale en la imagen). */}
+              {box && <div className="sel" aria-hidden="true" style={{ left: `${(box.x0 / W) * 100}%`, top: `${(box.y0 / H) * 100}%`, width: `${((box.x1 - box.x0) / W) * 100}%`, height: `${((box.y1 - box.y0) / H) * 100}%` }}><span>{LAYER_NAMES[tgt]}</span></div>}
               {!imgs.ready && <div className="ld">Preparando…</div>}
             </div>
-            {img && <p className="tip"><span className="lg">Arrastrá la foto para moverla. Con la rueda del mouse cambiás el tamaño.</span><span className="sm">Arrastrá para mover · pellizcá para el tamaño</span></p>}
+            <div className="mv" role="group" aria-label="Qué mover">
+              <span>Mover</span>
+              {targets.map((id) => <button type="button" key={id} aria-pressed={tgt === id} onClick={() => setTarget(id)}>{LAYER_NAMES[id]}</button>)}
+            </div>
+            <p className="tip"><span className="lg">Tocá el nombre, el número o los datos para elegirlo. Arrastrá para moverlo; con la rueda del mouse cambiás el tamaño.</span><span className="sm">Tocá para elegir · arrastrá para mover · pellizcá para el tamaño</span></p>
           </div>
 
           <div className="op">
@@ -261,7 +355,28 @@ export function StoryModal({ player, club, data, onClose }) {
             </section>
 
             <section>
-              <h3><span>3</span>Foto</h3>
+              <h3><span>3</span>Datos</h3>
+              <div className="dts" role="group" aria-label="Datos a mostrar">
+                {options.map((o) => {
+                  const i = chosen.indexOf(o.k)
+                  const on = i >= 0
+                  const out = on && !shown.includes(o.k)
+                  return (
+                    <button type="button" key={o.k} aria-pressed={on} className={out ? 'out' : ''} disabled={!on && chosen.length >= MAX_STATS}
+                      title={out ? 'No entra en este diseño' : undefined} onClick={() => toggleStat(o.k)}>
+                      {on && <i>{i + 1}</i>}<span>{o.name}</span><b>{o.v}</b>
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="hint">
+                Se muestran en el orden en que los marcás{chosen.length >= MAX_STATS ? ` (hasta ${MAX_STATS})` : ''}. {DESIGNS.find((d) => d.id === design)?.name} muestra {fitsN === chosen.length ? (fitsN === 1 ? 'el que elegiste' : `los ${fitsN}`) : `los primeros ${fitsN}`}{design === 'estadio' || design === 'doble' || design === 'carta' ? (chosen.includes('rating') ? ' (el rating va en el número grande)' : '') : ''}.
+              </p>
+              {!isSuggested && <button type="button" className="lk" onClick={() => setStatKeys((all) => ({ ...all, [kind]: suggested }))}>Usar los sugeridos{pos ? ` para ${POS_NAME[pos]}` : ''}</button>}
+            </section>
+
+            <section>
+              <h3><span>4</span>Foto</h3>
               <div className="seg" role="group" aria-label="Foto">
                 <button type="button" aria-pressed={source === 'ficha'} onClick={() => { setSource('ficha'); reset() }}>La de mi ficha</button>
                 <label className={source === 'upload' ? 'on' : ''}><input type="file" accept="image/*" onChange={onFile} />{imgs.upload ? 'Cambiar foto' : 'Subir otra'}</label>
@@ -271,13 +386,25 @@ export function StoryModal({ player, club, data, onClose }) {
             </section>
 
             <section>
-              <h3><span>4</span>Tamaño y posición</h3>
-              <div className="rgs">
-                <Range id="st-z" label="Tamaño" value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} onChange={setZoom} format={(v) => `${v}%`} />
-                <Range id="st-x" label="Horizontal" value={pan.x} min={-PAN_X} max={PAN_X} onChange={(v) => setPan((p) => ({ ...p, x: v }))} format={(v) => (v > 0 ? `→ ${v}` : v < 0 ? `← ${-v}` : 'centro')} />
-                <Range id="st-y" label="Vertical" value={pan.y} min={-PAN_Y} max={PAN_Y} onChange={(v) => setPan((p) => ({ ...p, y: v }))} format={(v) => (v > 0 ? `↓ ${v}` : v < 0 ? `↑ ${-v}` : 'centro')} />
+              <h3><span>5</span>Tamaño y posición <em>· {LAYER_NAMES[tgt]}</em></h3>
+              <p className="hint">Elegí qué ajustar con los botones de “Mover” o tocándolo en la vista previa.</p>
+              {tgt === 'photo' ? (
+                <div className="rgs">
+                  <Range id="st-z" label="Tamaño" value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} onChange={setZoom} format={(v) => `${v}%`} />
+                  <Range id="st-x" label="Horizontal" value={pan.x} min={-PAN_X} max={PAN_X} onChange={(v) => setPan((p) => ({ ...p, x: v }))} format={fmtX} />
+                  <Range id="st-y" label="Vertical" value={pan.y} min={-PAN_Y} max={PAN_Y} onChange={(v) => setPan((p) => ({ ...p, y: v }))} format={fmtY} />
+                </div>
+              ) : (
+                <div className="rgs">
+                  <Range id="st-lz" label="Tamaño" value={Math.round(lay.s * 100)} min={SCALE_MIN} max={SCALE_MAX} onChange={(v) => scaleLayer(tgt, v)} format={(v) => `${v}%`} />
+                  <Range id="st-lx" label="Horizontal" value={lay.x} min={-LAYER_X} max={LAYER_X} onChange={(v) => moveLayer(tgt, v, lay.y)} format={fmtX} />
+                  <Range id="st-ly" label="Vertical" value={lay.y} min={-LAYER_Y} max={LAYER_Y} onChange={(v) => moveLayer(tgt, lay.x, v)} format={fmtY} />
+                </div>
+              )}
+              <div className="rst">
+                <button type="button" className="lk" onClick={resetTarget} disabled={!moved}>{tgt === 'photo' ? 'Volver a centrar la foto' : `Volver ${tgt === 'stats' ? 'los datos' : tgt === 'name' ? 'el nombre' : 'el número'} a su lugar`}</button>
+                <button type="button" className="lk" onClick={resetAll} disabled={!anyMoved}>Volver todo a como estaba</button>
               </div>
-              <button type="button" className="lk" onClick={reset} disabled={!moved}>Volver a centrar</button>
             </section>
 
             <div className="go">
@@ -305,7 +432,7 @@ export default function StoryMaker({ player, club, stats, disabled }) {
       <div className="tx">
         <span className="kk">Para tu Instagram</span>
         <h2 className="t">Creá tu historia</h2>
-        <p>{data.last ? 'Tu último partido' : ''}{data.last && data.season ? ' o ' : ''}{data.season ? `tu Rewind ${data.year}` : ''}, en 6 diseños y con la foto que quieras.</p>
+        <p>{data.last ? 'Tu último partido' : ''}{data.last && data.season ? ' o ' : ''}{data.season ? `tu Rewind ${data.year}` : ''}, en 6 diseños, con la foto y los datos que quieras.</p>
       </div>
       <div className="mk" aria-hidden="true">
         <i><b>{data.last?.rating ? String(Number(data.last.rating).toFixed(1)).replace('.', ',') : 'FINAL'}</b></i>

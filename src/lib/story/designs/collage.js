@@ -75,11 +75,13 @@ function base(k, side) {
   // Nombre vertical, grande, detrás del jugador.
   x.save(); x.translate(1010, 850); x.rotate(-Math.PI / 2)
   const ln = k.lastName.toUpperCase()
-  const ns = k.fit(ln, `400 {s}px ${AF}`, 820, 190, 90)
-  k.shadow('rgba(0,0,0,.5)', 24)
-  x.font = `400 ${ns}px ${AF}`; x.textAlign = 'center'; x.fillStyle = C.ink; x.fillText(ln, 0, 0)
-  k.noShadow()
-  if (k.firstName) k.track(k.firstName.toUpperCase(), 0, 52, `400 40px ${AF}`, C.or, 10, 'center')
+  const ns = k.fit(ln, `400 {s}px ${AF}`, 820, 190, 90); const nw = x.measureText(ln).width
+  k.layer('name', [-nw / 2, -ns * 0.76, nw, ns * 0.76 + (k.firstName ? 64 : 10)], () => {
+    k.shadow('rgba(0,0,0,.5)', 24)
+    x.font = `400 ${ns}px ${AF}`; x.textAlign = 'center'; x.fillStyle = C.ink; x.fillText(ln, 0, 0)
+    k.noShadow()
+    if (k.firstName) k.track(k.firstName.toUpperCase(), 0, 52, `400 40px ${AF}`, C.or, 10, 'center')
+  })
   x.restore()
   const r = k.photo(F.x, F.y, F.w, F.h)
   const pr = k.personRect(F.x + F.w / 2 + 10, 300, 1180)
@@ -99,17 +101,25 @@ function base(k, side) {
   return F
 }
 
-function trio(k, a, b, c, tag) {
+function trio(k, [a, b, c], tag) {
   const { x } = k
-  const A = stat(k, a, 64, 440, 'left')
-  stat(k, b, 64, 1000, 'left', 290)
-  const Cc = stat(k, c, W - 64, 1520, 'right')
-  // Círculo a mano sobre el número del medio y flechas.
-  x.font = `400 290px ${AF}`
-  const bw = x.measureText(b.v).width
-  scribble(k, ellipse(64 + bw / 2 + 10, 900, bw / 2 + 70, 150), 4)
-  arrow(k, [A.w + 260, 170], [A.w + 90, 330], [40, -40], 8)
-  arrow(k, [230, 1500], [W - 64 - Cc.w - 30, 1440], [0, 90], 12)
+  if (a) {
+    k.layer('stats', [64, 160, W - 128, 1420], () => {
+      const A = stat(k, a, 64, 440, 'left')
+      if (b) {
+        stat(k, b, 64, 1000, 'left', 290)
+        // Círculo a mano sobre el número del medio y flechas.
+        x.font = `400 290px ${AF}`
+        const bw = Math.min(520, x.measureText(b.v).width)
+        scribble(k, ellipse(64 + bw / 2 + 10, 900, bw / 2 + 70, 150), 4)
+      }
+      arrow(k, [A.w + 260, 170], [A.w + 90, 330], [40, -40], 8)
+      if (c) {
+        const Cc = stat(k, c, W - 64, 1520, 'right')
+        arrow(k, [230, 1500], [W - 64 - Cc.w - 30, 1440], [0, 90], 12)
+      }
+    })
+  }
   // Palabra escrita a mano.
   x.save(); x.translate(120, 1680); x.rotate(-0.2); k.txt(tag, 0, 0, `400 64px ${MF}`, C.or); x.restore()
 }
@@ -117,10 +127,7 @@ function trio(k, a, b, c, tag) {
 export function last(k) {
   const m = k.match
   base(k, String(m.res || 'FINAL'))
-  const st = k.lastStats
-  const pick = (keys) => keys.map((kk) => st.find((s) => s.k === kk)).filter(Boolean)
-  const [a, b, c] = pick(['rating', 'goles', 'min']).length === 3 ? pick(['rating', 'goles', 'min']) : st.slice(0, 3)
-  trio(k, a, b, c, m.res === 'VICTORIA' ? '¡Vamos!' : 'Seguimos')
+  trio(k, k.chosen.slice(0, 3), m.res === 'VICTORIA' ? '¡Vamos!' : 'Seguimos')
   k.track(`${m.home} ${m.hs}–${m.as} ${m.away}`.toUpperCase(), W - 64, 1650, `400 40px ${AF}`, C.ink, 2, 'right')
   k.track(m.date.toUpperCase(), W - 64, 1690, `700 22px ${BF}`, C.mute, 3, 'right')
   k.mark(W - 64 - 65, 1712, 130)
@@ -128,11 +135,8 @@ export function last(k) {
 
 export function year(k) {
   base(k, String(k.year))
-  const st = k.pick(k.yearStats, ['pj', 'goles', 'asist'])
-  const [a, b, c] = st.length === 3 ? st : k.yearStats.slice(0, 3)
-  trio(k, a, b, c, `Mi ${k.year}`)
-  const r = k.yearStats.find((s) => s.k === 'rating')
-  k.track([r && `${r.v} RATING PROMEDIO`, 'TEMPORADA'].filter(Boolean).join('  ·  '), W - 64, 1650, `400 40px ${AF}`, C.ink, 2, 'right')
+  trio(k, k.chosen.slice(0, 3), `Mi ${k.year}`)
+  k.track(`TEMPORADA ${k.year}`, W - 64, 1650, `400 40px ${AF}`, C.ink, 2, 'right')
   k.track(String(k.P.club || '').toUpperCase(), W - 64, 1690, `700 22px ${BF}`, C.mute, 3, 'right')
   k.mark(W - 64 - 65, 1712, 130)
 }

@@ -19,14 +19,24 @@ export { W, H } from './story/kit'
 
 const BY_ID = { estadio, doble, carta, marcador, collage, bandas }
 
+// `fits`: cuántos de los datos elegidos entran en cada versión. Se usan
+// los primeros, en el orden que los marcó el jugador; con `hero`, el
+// rating (si lo eligió) va aparte, en el número grande.
 export const DESIGNS = [
-  { id: 'estadio', name: 'Estadio' },
-  { id: 'doble', name: 'Doble' },
-  { id: 'carta', name: 'Carta' },
-  { id: 'marcador', name: 'Marcador' },
-  { id: 'collage', name: 'Collage' },
-  { id: 'bandas', name: 'Bandas' },
+  { id: 'estadio', name: 'Estadio', fits: { last: { n: 2, hero: true }, year: { n: 4 } } },
+  { id: 'doble', name: 'Doble', fits: { last: { n: 3, hero: true }, year: { n: 5 } } },
+  { id: 'carta', name: 'Carta', fits: { last: { n: 6, hero: true }, year: { n: 6, hero: true } } },
+  { id: 'marcador', name: 'Marcador', fits: { last: { n: 3 }, year: { n: 5 } } },
+  { id: 'collage', name: 'Collage', fits: { last: { n: 3 }, year: { n: 3 } } },
+  { id: 'bandas', name: 'Bandas', fits: { last: { n: 3 }, year: { n: 5 } } },
 ]
+
+// Cuáles de los datos elegidos (claves, en orden) se ven en un diseño.
+export function usedStats(design, kind, keys) {
+  const f = (DESIGNS.find((d) => d.id === design) || DESIGNS[0]).fits[kind === 'year' ? 'year' : 'last']
+  if (!f.hero || !keys.includes('rating')) return keys.slice(0, f.n)
+  return ['rating', ...keys.filter((k) => k !== 'rating').slice(0, f.n)]
+}
 
 export function drawStory(canvas, { design = 'estadio', kind, data, ...opts }) {
   const x = canvas.getContext('2d')
@@ -36,8 +46,11 @@ export function drawStory(canvas, { design = 'estadio', kind, data, ...opts }) {
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'
   x.clearRect(0, 0, canvas.width, canvas.height)
   const d = BY_ID[design] || estadio
-  d[kind === 'year' ? 'year' : 'last'](createKit(x, data, opts))
-  x.restore()
+  const k = createKit(x, data, { ...opts, kind: kind === 'year' ? 'year' : 'last' })
+  try { d[kind === 'year' ? 'year' : 'last'](k) } finally { x.restore() }
+  // Dónde quedó cada capa movible (nombre, número, datos), en píxeles de
+  // la historia: la ventana la marca y deja tocarla para elegirla.
+  return k.placed
 }
 
 // Las fuentes tienen que estar cargadas antes de dibujar: el canvas no

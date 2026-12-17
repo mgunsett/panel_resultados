@@ -6,7 +6,6 @@ import { AF, BF, C, H, W, rng } from '../kit'
 // la izquierda, el jugador saliendo por arriba y seis atributos.
 
 const GOLD = '#ffd28a'
-const SHORT = { pj: 'PJ', goles: 'GOL', asist: 'AST', min: 'MIN', tit: 'TIT', pclave: 'PCL', duelos: 'DUE', tiros: 'ARC', pases: 'PAS', atajadas: 'ATA', golesRec: 'GRE' }
 const L0 = 120; const R0 = 960; const T0 = 250; const B0 = 1590
 
 function shape(x, inset = 0) {
@@ -78,37 +77,52 @@ function card(k, big, bigLab, attrs) {
     border(k)
   }
   // Rating, posición y escudo.
+  if (big) {
+    k.layer('hero', [145, 352, 220, 180], () => {
+      k.shadow('rgba(0,0,0,.6)', 16)
+      k.fit(big, `400 {s}px ${AF}`, 250, 170, 90); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(big, 255, 480)
+      if (bigLab) k.track(bigLab, 255, 520, `800 22px ${BF}`, GOLD, 3, 'center')
+    })
+  }
   k.shadow('rgba(0,0,0,.6)', 16)
-  if (big) { k.fit(big, `400 {s}px ${AF}`, 250, 170, 90); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(big, 255, 480) }
-  if (bigLab) k.track(bigLab, 255, 520, `800 22px ${BF}`, GOLD, 3, 'center')
   if (k.posShort) k.txt(k.posShort, 255, 600, `400 64px ${AF}`, GOLD, 'center')
   k.noShadow()
   x.fillStyle = 'rgba(255,210,138,.5)'; x.fillRect(205, 630, 100, 2)
   k.ourCrest(195, 660, 120)
   // Nombre.
   const name = k.lastName.toUpperCase()
-  k.fit(name, `400 {s}px ${AF}`, 640, 110, 60); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(name, W / 2, 1130)
-  x.fillStyle = 'rgba(255,210,138,.55)'; x.fillRect(220, 1162, 640, 2)
-  // Atributos 2 × 3.
-  x.fillRect(W / 2 - 1, 1190, 2, 270)
-  attrs.slice(0, 6).forEach((a, i) => {
-    const col = i % 2; const row = Math.floor(i / 2)
-    const X = col ? W / 2 + 60 : 250; const Y = 1262 + row * 92
-    k.fit(a.v, `400 {s}px ${AF}`, 150, 76, 40); x.fillStyle = C.ink; x.textAlign = 'right'; x.fillText(a.v, X + 140, Y)
-    k.txt(a.l, X + 160, Y, `400 46px ${AF}`, GOLD)
+  const ns = k.fit(name, `400 {s}px ${AF}`, 640, 110, 60); const nw = x.measureText(name).width
+  k.layer('name', [W / 2 - nw / 2, 1130 - ns * 0.76, nw, ns * 0.78], () => {
+    x.font = `400 ${ns}px ${AF}`; x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(name, W / 2, 1130)
   })
+  x.fillStyle = 'rgba(255,210,138,.55)'; x.fillRect(220, 1162, 640, 2)
+  // Atributos 2 × 3 (o 2 × 2, 2 × 1 si eligió menos).
+  const list = attrs.slice(0, 6)
+  if (list.length) {
+    const rows = Math.ceil(list.length / 2)
+    k.layer('stats', [250, 1196, 640, rows * 92], () => {
+      x.fillStyle = 'rgba(255,210,138,.55)'
+      if (list.length > 1) x.fillRect(W / 2 - 1, 1196, 2, rows * 92 - 10)
+      list.forEach((a, i) => {
+        const col = i % 2; const row = Math.floor(i / 2)
+        const X = col ? W / 2 + 60 : 250; const Y = 1262 + row * 92
+        k.fit(a.v, `400 {s}px ${AF}`, 150, 76, 40); x.fillStyle = C.ink; x.textAlign = 'right'; x.fillText(a.v, X + 140, Y)
+        k.txt(a.s, X + 160, Y, `400 46px ${AF}`, GOLD)
+      })
+    })
+  }
   k.mark(W / 2, 1660, 140)
 }
 
 export function last(k) {
   const m = k.match
-  const r = k.lastStats.find((s) => s.k === 'rating')
+  const r = k.ratingChosen
   base(k, 'ÚLTIMO PARTIDO', `${m.home} ${m.hs}–${m.as} ${m.away}  ·  ${m.date}`)
-  card(k, r?.v, r ? 'RATING' : '', k.without(k.lastStats, ['rating']).map((s) => ({ v: s.v, l: SHORT[s.k] || s.l.slice(0, 3) })))
+  card(k, r?.v, r ? 'RATING' : '', k.without(k.chosen, ['rating']))
 }
 
 export function year(k) {
-  const r = k.yearStats.find((s) => s.k === 'rating')
+  const r = k.ratingChosen
   base(k, `REWIND ${k.year}`, `${k.P.club ? `${k.P.club} · ` : ''}toda la temporada`)
-  card(k, r?.v, r ? 'RATING PROM.' : '', k.without(k.yearStats, ['rating']).map((s) => ({ v: s.v, l: SHORT[s.k] || s.l.slice(0, 3) })))
+  card(k, r?.v, r ? 'RATING PROM.' : '', k.without(k.chosen, ['rating']))
 }

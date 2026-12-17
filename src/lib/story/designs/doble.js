@@ -36,11 +36,11 @@ function base(k, big, kicker, bigLab) {
   glow.addColorStop(0, 'rgba(242,138,18,.22)'); glow.addColorStop(1, 'rgba(242,138,18,0)')
   x.fillStyle = glow; x.fillRect(0, 0, W, H)
   // Número calado gigante.
-  x.save()
-  const sz = k.fit(big, `400 {s}px ${AF}`, W - 60, 640, 200)
-  x.font = `400 ${sz}px ${AF}`; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = 'rgba(242,138,18,.75)'
-  x.strokeText(big, W / 2, 820)
-  x.restore()
+  const sz = k.fit(big, `400 {s}px ${AF}`, W - 60, 640, 200); const bw = x.measureText(big).width
+  k.layer('hero', [W / 2 - bw / 2, 820 - sz * 0.76, bw, sz * 0.78], () => {
+    x.font = `400 ${sz}px ${AF}`; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = 'rgba(242,138,18,.75)'
+    x.strokeText(big, W / 2, 820)
+  })
 
   const ghost = k.personRect(700, 120, 1500)
   const main = k.personRect(470, 360, 980)
@@ -73,40 +73,43 @@ function base(k, big, kicker, bigLab) {
 
 function row(k, list) {
   const { x } = k
-  const cols = list.slice(0, 3); const cw = (W - 144) / cols.length
-  cols.forEach((s, i) => {
-    const X = 72 + cw * i
-    if (i) { x.fillStyle = 'rgba(18,17,16,.2)'; x.fillRect(X - 20, 1300, 2, 150) }
-    k.fit(s.v, `400 {s}px ${AF}`, cw - 40, 120, 60); x.fillStyle = C.dark; x.textAlign = 'left'; x.fillText(s.v, X, 1400)
-    k.track(s.long.toUpperCase(), X + 2, 1440, `800 22px ${BF}`, C.orDeep, 3)
+  const cols = list.slice(0, 3); if (!cols.length) return
+  const cw = (W - 144) / cols.length
+  k.layer('stats', [72, 1300, W - 144, 150], () => {
+    cols.forEach((s, i) => {
+      const X = 72 + cw * i
+      if (i) { x.fillStyle = 'rgba(18,17,16,.2)'; x.fillRect(X - 20, 1300, 2, 150) }
+      k.fit(s.v, `400 {s}px ${AF}`, cw - 40, 120, 60); x.fillStyle = C.dark; x.textAlign = 'left'; x.fillText(s.v, X, 1400)
+      const lab = s.long.toUpperCase(); let fs = 22
+      for (; fs > 14; fs -= 2) if (k.track(lab, -9999, -9999, `800 ${fs}px ${BF}`, 'transparent', 3) <= cw - 30) break
+      k.track(lab, X + 2, 1440, `800 ${fs}px ${BF}`, C.orDeep, 3)
+    })
   })
 }
 
 function nameBlock(k, line) {
   const { x } = k
-  if (k.firstName) k.txt(k.firstName, 72, 1530, `400 64px ${SF}`, C.orDeep)
-  k.fit(k.lastName.toUpperCase(), `400 {s}px ${AF}`, W - 144, 150, 80)
-  x.fillStyle = C.dark; x.textAlign = 'left'; x.fillText(k.lastName.toUpperCase(), 68, 1660)
-  k.track(line, 72, 1704, `700 22px ${BF}`, 'rgba(18,17,16,.7)', 2)
+  const ns = k.fit(k.lastName.toUpperCase(), `400 {s}px ${AF}`, W - 144 - 150, 150, 80)
+  const nw = Math.max(x.measureText(k.lastName.toUpperCase()).width, 400)
+  k.layer('name', [68, 1470, nw, 245], () => {
+    if (k.firstName) k.txt(k.firstName, 72, 1530, `400 64px ${SF}`, C.orDeep)
+    x.font = `400 ${ns}px ${AF}`; x.fillStyle = C.dark; x.textAlign = 'left'; x.fillText(k.lastName.toUpperCase(), 68, 1660)
+    if (line) k.track(line, 72, 1704, `700 22px ${BF}`, 'rgba(18,17,16,.7)', 2)
+  })
   k.mark(W - 72 - 60, 1630, 120, true)
 }
 
 export function last(k) {
   const m = k.match
-  const hasR = k.lastStats[0]?.k === 'rating'
-  base(k, hasR ? k.lastStats[0].v : `${m.hs}-${m.as}`, 'ÚLTIMO PARTIDO', hasR ? 'RATING DEL PARTIDO' : 'RESULTADO')
-  const rest = k.without(k.lastStats, ['rating'])
-  const a = rest.find((s) => s.k === 'goles' || s.k === 'atajadas') || rest[0]
-  const b = rest.find((s) => s !== a && s.k === 'asist' && s.v !== '0') || rest.find((s) => s !== a && s.k === 'min')
-  const c = rest.find((s) => s !== a && s !== b && s.k === 'pases') || rest.find((s) => s !== a && s !== b)
-  row(k, [a, b, c].filter(Boolean))
+  const r = k.ratingChosen
+  base(k, r ? r.v : `${m.hs}-${m.as}`, 'ÚLTIMO PARTIDO', r ? 'RATING DEL PARTIDO' : 'RESULTADO')
+  row(k, k.without(k.chosen, ['rating']).slice(0, 3))
   nameBlock(k, [`${m.home} ${m.hs}–${m.as} ${m.away}`, m.date].filter(Boolean).join('  ·  ').toUpperCase())
 }
 
 export function year(k) {
   base(k, String(k.year), `REWIND ${k.year}`, 'MI TEMPORADA')
-  const S = k.yearStats
-  row(k, k.pick(S, ['pj', 'goles', 'asist']).length === 3 ? k.pick(S, ['pj', 'goles', 'asist']) : S.slice(0, 3))
-  const rt = S.find((s) => s.k === 'rating'); const mn = S.find((s) => s.k === 'min')
-  nameBlock(k, [mn && `${mn.v} MINUTOS`, rt && `${rt.v} DE RATING`, String(k.P.club || '').toUpperCase()].filter(Boolean).join('  ·  '))
+  const S = k.chosen
+  row(k, S.slice(0, 3))
+  nameBlock(k, [...S.slice(3, 5).map((s) => `${s.v} ${s.l}`), String(k.P.club || '').toUpperCase()].filter(Boolean).join('  ·  '))
 }

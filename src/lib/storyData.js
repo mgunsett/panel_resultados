@@ -33,6 +33,18 @@ function fromHistory(played) {
     duelos: sum(played, 'duelos'),
     duelosG: sum(played, 'duelosG'),
     atajadas: sum(played, 'atajadas'),
+    golesRec: sum(played, 'golesRec'),
+    tiros: sum(played, 'tiros'),
+    tirosArco: sum(played, 'tirosArco'),
+    regates: sum(played, 'regates'),
+    quites: sum(played, 'quites'),
+    intercepciones: sum(played, 'intercepciones'),
+    faltasR: sum(played, 'faltasR'),
+    precisionPases: (() => {
+      const ok = played.filter((m) => num(m.pasesOk) !== null && num(m.pases))
+      const tot = ok.reduce((a, m) => a + num(m.pases), 0)
+      return tot ? (ok.reduce((a, m) => a + num(m.pasesOk), 0) / tot) * 100 : null
+    })(),
   }
 }
 
