@@ -3,6 +3,7 @@
 | Archivo | Dónde se usa | Recomendado |
 | --- | --- | --- |
 | `public/brand/led-sports-logo.png` | Sidebar, barra mobile, login y Home | PNG con fondo transparente, ~600px de ancho |
+| `public/brand/led-sports-horizontal.webp` | Pie de la historia de Instagram de los jugadores | Logo horizontal recortado al borde, fondo transparente |
 | `src/assets/fondo_led.png` | Foto de portada del Home | Imagen ancha, ~1600px de ancho |
 
 El logo se referencia por URL desde `public/`; mientras no esté, el panel

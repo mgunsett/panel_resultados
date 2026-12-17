@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildStoryData } from '../../lib/storyData'
-import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
+import { H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
 import '../../styles/pages/story.css'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
 // Botón para la ficha + ventana con la vista previa y las opciones:
-// último partido o rewind del año, diseño, foto (la de la ficha o una
+// último partido o rewind del año, foto (la de la ficha o una
 // que suba) y encuadre. Todo se dibuja en el navegador: la foto subida
 // no se guarda en ningún lado.
 
-const LOGO = '/brand/led-sports-logo.webp'
+const WORDMARK = '/brand/led-sports-horizontal.webp'
 
 function Seg({ label, value, options, onChange }) {
   return (
@@ -21,15 +21,14 @@ function Seg({ label, value, options, onChange }) {
   )
 }
 
-function StoryModal({ player, data, onClose }) {
+function StoryModal({ player, club, data, onClose }) {
   const canvasRef = useRef(null)
   const closeRef = useRef(null)
   const [kind, setKind] = useState(data.last ? 'last' : 'year')
-  const [design, setDesign] = useState(DESIGNS[0].id)
   const [source, setSource] = useState('ficha')
   const [fy, setFy] = useState(30)
   const [zoom, setZoom] = useState(100)
-  const [imgs, setImgs] = useState({ ficha: null, upload: null, logo: null, ready: false })
+  const [imgs, setImgs] = useState({ ficha: null, upload: null, crest: null, wordmark: null, ready: false })
   const [fichaFailed, setFichaFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -50,19 +49,19 @@ function StoryModal({ player, data, onClose }) {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(LOGO)]).then(([, ficha, logo]) => {
+    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK)]).then(([, ficha, crest, wordmark]) => {
       if (!alive) return
       setFichaFailed(Boolean(player.photo) && !ficha)
-      setImgs((s) => ({ ...s, ficha, logo, ready: true }))
+      setImgs((s) => ({ ...s, ficha, crest, wordmark, ready: true }))
     })
     return () => { alive = false }
-  }, [player.photo])
+  }, [player.photo, club?.crest])
 
   const img = source === 'upload' ? imgs.upload : imgs.ficha
   useEffect(() => {
     if (!imgs.ready || !canvasRef.current) return
-    drawStory(canvasRef.current, { design, kind, data, img, logo: imgs.logo, fy: fy / 100, zoom: zoom / 100 })
-  }, [imgs, img, design, kind, data, fy, zoom])
+    drawStory(canvasRef.current, { kind, data, img, crest: imgs.crest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
+  }, [imgs, img, kind, data, fy, zoom])
 
   const onFile = async (e) => {
     const f = e.target.files?.[0]
@@ -119,10 +118,6 @@ function StoryModal({ player, data, onClose }) {
               ]} />
             </div>
             <div>
-              <h3>Diseño</h3>
-              <Seg label="Diseño" value={design} onChange={setDesign} options={DESIGNS.map((d) => ({ id: d.id, label: d.name }))} />
-            </div>
-            <div>
               <h3>Foto</h3>
               <div className="seg" role="group" aria-label="Foto">
                 <button type="button" aria-pressed={source === 'ficha'} onClick={() => { setSource('ficha'); setFy(30); setZoom(100) }}>La de mi ficha</button>
@@ -161,7 +156,7 @@ export default function StoryMaker({ player, club, stats, disabled }) {
         title={empty ? 'Todavía no hay estadísticas para armar tu historia' : undefined}>
         Crear mi historia <span>↗</span>
       </button>
-      {open && <StoryModal player={player} data={data} onClose={() => setOpen(false)} />}
+      {open && <StoryModal player={player} club={club} data={data} onClose={() => setOpen(false)} />}
     </>
   )
 }
