@@ -298,6 +298,7 @@ export default function PlayerDetailPage() {
 
   return (
     <div className="pg-fic">
+      {readOnly && hasStats && !isDT && <StoryMaker player={player} club={club} stats={stats} disabled={statsLoading} />}
       <div className="lay">
         <aside className="card rv">
           {!readOnly && (
@@ -319,7 +320,6 @@ export default function PlayerDetailPage() {
             <PersonalData profile={player.profile} layout="grid" onEdit={readOnly ? undefined : () => edit.open('profile')} />
             <div className="rs"><span className={`tag st-${status.id}`}>{status.label}</span> {status.reason}</div>
             <div className="acts">
-              {readOnly && hasStats && !isDT && <StoryMaker player={player} club={club} stats={stats} disabled={statsLoading} />}
               {!readOnly && <button type="button" className="btn" onClick={openCarga}>Cargar resultado <span>→</span></button>}
               {!readOnly && club && <button type="button" className="btn o" onClick={() => navigate(`/club/${club.id}`)}>Cargar para todo el club <span>→</span></button>}
               <div className="two">

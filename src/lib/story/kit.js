@@ -114,7 +114,10 @@ function darkWordmark(img) {
 
 export function createKit(x, data, opts) {
   const { player: P, last: L, season: S } = data
-  const { img, cut, crest, rivalCrest, wordmark, silhouette, fy = 0.3, zoom = 1 } = opts
+  // Encuadre que elige el jugador: px/py corren la foto (en píxeles de la
+  // historia) y zoom la agranda o achica (0,6 a 2).
+  const { img, cut, crest, rivalCrest, wordmark, silhouette, px = 0, py = 0, zoom = 1 } = opts
+  const fy = 0.3
 
   const fit = (t, font, max, size, min = 24) => {
     let s = size
@@ -145,9 +148,12 @@ export function createKit(x, data, opts) {
 
   // ── Foto ──
   const rectOf = (dx, dy, dw, dh) => {
-    const s = Math.max(dw / img.width, dh / img.height) * zoom
+    // La foto siempre cubre el recuadro: no se achica menos que eso y el
+    // corrimiento se frena en los bordes.
+    const s = Math.max(dw / img.width, dh / img.height) * Math.max(1, zoom)
     const w = img.width * s; const h = img.height * s
-    return { x: dx + (dw - w) / 2, y: dy + (dh - h) * fy, w, h }
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+    return { x: clamp(dx + (dw - w) / 2 + px, dx + dw - w, dx), y: clamp(dy + (dh - h) * fy + py, dy + dh - h, dy), w, h }
   }
   const placeholder = (dx, dy, dw, dh) => {
     x.fillStyle = '#1f1d1b'; x.fillRect(dx, dy, dw, dh)
@@ -164,7 +170,8 @@ export function createKit(x, data, opts) {
     return r
   }
   // Con recorte: dónde poner la foto para que el jugador quede centrado
-  // en `cx`, con la cabeza en `top` y `h` de alto. Altura y zoom lo mueven.
+  // en `cx`, con la cabeza en `top` y `h` de alto. El encuadre lo mueve y
+  // lo agranda o achica.
   const hasCut = Boolean(img && cut && personBox(cut))
   const personRect = (cx, top, h, maxW) => {
     if (!hasCut) return null
@@ -173,8 +180,9 @@ export function createKit(x, data, opts) {
     if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) h *= maxW / pw }
     const ph = h * zoom
     const rh = ph / b.h; const rw = (rh * img.width) / img.height
-    const y = top + (fy - 0.3) * 600 - b.y * rh
-    return { x: cx - (b.x + b.w / 2) * rw, y, w: rw, h: rh }
+    // Agranda o achica desde el medio del jugador, no desde la cabeza.
+    const y = top + (h - ph) / 2 + py - b.y * rh
+    return { x: cx + px - (b.x + b.w / 2) * rw, y, w: rw, h: rh }
   }
   const drawImg = (r, clip) => { if (!r) return; x.save(); if (clip) { x.beginPath(); clip(); x.clip() } x.drawImage(img, r.x, r.y, r.w, r.h); x.restore() }
   const drawCut = (r, clip) => { if (!r || !cut) return false; x.save(); if (clip) { x.beginPath(); clip(); x.clip() } x.drawImage(cut, r.x, r.y, r.w, r.h); x.restore(); return true }
