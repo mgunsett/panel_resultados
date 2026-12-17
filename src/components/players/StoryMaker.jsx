@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildStoryData } from '../../lib/storyData'
 import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
 import { cutoutFrom, loadFichaCutout } from '../../lib/cutout'
+import { clubs } from '../../data/clubs'
 import '../../styles/pages/story.css'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
@@ -11,10 +12,19 @@ import '../../styles/pages/story.css'
 // no se guarda en ningún lado.
 
 const WORDMARK = '/brand/led-sports-horizontal.webp'
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+// Escudo del rival: el nuestro en public/clubs si es un club del panel;
+// si no, el logo de API-Football (si no deja usarlo, van las iniciales).
+function rivalCrestSrc(last) {
+  if (!last) return null
+  const local = clubs.find((c) => norm(c.name) === norm(last.rival) || (last.rivalId && c.apiTeamId === last.rivalId))
+  if (local?.crest) return local.crest
+  return last.rivalLogo || (last.rivalId ? `https://media.api-sports.io/football/teams/${last.rivalId}.png` : null)
+}
 
-function Seg({ label, value, options, onChange }) {
+function Seg({ label, value, options, onChange, className = '' }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={`seg ${className}`.trim()} role="group" aria-label={label}>
       {options.map((o) => (
         <button type="button" key={o.id} aria-pressed={value === o.id} disabled={o.disabled} title={o.title} onClick={() => onChange(o.id)}>{o.label}</button>
       ))}
@@ -30,7 +40,7 @@ function StoryModal({ player, club, data, onClose }) {
   const [source, setSource] = useState('ficha')
   const [fy, setFy] = useState(30)
   const [zoom, setZoom] = useState(100)
-  const [imgs, setImgs] = useState({ ficha: null, fichaCut: null, upload: null, uploadCut: null, cutting: false, crest: null, wordmark: null, ready: false })
+  const [imgs, setImgs] = useState({ ficha: null, fichaCut: null, upload: null, uploadCut: null, cutting: false, crest: null, rivalCrest: null, wordmark: null, ready: false })
   const [fichaFailed, setFichaFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -51,19 +61,19 @@ function StoryModal({ player, club, data, onClose }) {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo)]).then(([, ficha, crest, wordmark, fichaCut]) => {
+    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo), loadImage(rivalCrestSrc(data.last))]).then(([, ficha, crest, wordmark, fichaCut, rivalCrest]) => {
       if (!alive) return
       setFichaFailed(Boolean(player.photo) && !ficha)
-      setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, wordmark, ready: true }))
+      setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, rivalCrest, wordmark, ready: true }))
     })
     return () => { alive = false }
-  }, [player.photo, club?.crest])
+  }, [player.photo, club?.crest, data.last])
 
   const img = source === 'upload' ? imgs.upload : imgs.ficha
   const cut = source === 'upload' ? imgs.uploadCut : imgs.fichaCut
   useEffect(() => {
     if (!imgs.ready || !canvasRef.current) return
-    drawStory(canvasRef.current, { design, kind, data, img, cut, crest: imgs.crest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
+    drawStory(canvasRef.current, { design, kind, data, img, cut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
   }, [imgs, img, cut, design, kind, data, fy, zoom])
 
   const onFile = async (e) => {
@@ -127,7 +137,7 @@ function StoryModal({ player, club, data, onClose }) {
             </div>
             <div>
               <h3>Diseño</h3>
-              <Seg label="Diseño" value={design} onChange={setDesign} options={DESIGNS.map((d) => ({ id: d.id, label: d.name }))} />
+              <Seg label="Diseño" className="six" value={design} onChange={setDesign} options={DESIGNS.map((d) => ({ id: d.id, label: d.name }))} />
             </div>
             <div>
               <h3>Foto</h3>

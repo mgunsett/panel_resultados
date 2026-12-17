@@ -11,6 +11,11 @@
   .seg>button,.seg>label{flex:1;min-height:44px;display:grid;place-items:center;font-weight:800;font-size:15px;padding:0 10px;text-align:center;cursor:pointer;position:relative;color:var(--ink)}
   .seg>*+*{border-left:1.5px solid var(--rule)}
   .seg>button[aria-pressed=true],.seg>label.on{background:var(--or);color:#121110}
+  .seg.six{display:grid;grid-template-columns:repeat(3,1fr)}
+  .seg.six>*+*{border-left:0}
+  .seg.six>*{border-left:1.5px solid var(--rule);border-top:1.5px solid var(--rule)}
+  .seg.six>:nth-child(3n+1){border-left:0}
+  .seg.six>:nth-child(-n+3){border-top:0}
   .seg>button:disabled{opacity:.35;cursor:not-allowed}
   .seg>label:focus-within{outline:2px solid var(--or);outline-offset:2px}
   .seg input[type=file]{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
