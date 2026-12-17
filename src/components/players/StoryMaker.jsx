@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildStoryData } from '../../lib/storyData'
-import { H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
+import { DESIGNS, H, W, drawStory, loadImage, loadStoryFonts } from '../../lib/storyDesigns'
+import { cutoutFrom, loadFichaCutout } from '../../lib/cutout'
 import '../../styles/pages/story.css'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
 // Botón para la ficha + ventana con la vista previa y las opciones:
-// último partido o rewind del año, foto (la de la ficha o una
-// que suba) y encuadre. Todo se dibuja en el navegador: la foto subida
+// último partido o rewind del año, diseño, foto (la de la ficha o
+// una que suba) y encuadre. Todo se dibuja en el navegador: la foto subida
 // no se guarda en ningún lado.
 
 const WORDMARK = '/brand/led-sports-horizontal.webp'
@@ -25,10 +26,11 @@ function StoryModal({ player, club, data, onClose }) {
   const canvasRef = useRef(null)
   const closeRef = useRef(null)
   const [kind, setKind] = useState(data.last ? 'last' : 'year')
+  const [design, setDesign] = useState(DESIGNS[0].id)
   const [source, setSource] = useState('ficha')
   const [fy, setFy] = useState(30)
   const [zoom, setZoom] = useState(100)
-  const [imgs, setImgs] = useState({ ficha: null, upload: null, crest: null, wordmark: null, ready: false })
+  const [imgs, setImgs] = useState({ ficha: null, fichaCut: null, upload: null, uploadCut: null, cutting: false, crest: null, wordmark: null, ready: false })
   const [fichaFailed, setFichaFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,19 +51,20 @@ function StoryModal({ player, club, data, onClose }) {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK)]).then(([, ficha, crest, wordmark]) => {
+    Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo)]).then(([, ficha, crest, wordmark, fichaCut]) => {
       if (!alive) return
       setFichaFailed(Boolean(player.photo) && !ficha)
-      setImgs((s) => ({ ...s, ficha, crest, wordmark, ready: true }))
+      setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, wordmark, ready: true }))
     })
     return () => { alive = false }
   }, [player.photo, club?.crest])
 
   const img = source === 'upload' ? imgs.upload : imgs.ficha
+  const cut = source === 'upload' ? imgs.uploadCut : imgs.fichaCut
   useEffect(() => {
     if (!imgs.ready || !canvasRef.current) return
-    drawStory(canvasRef.current, { kind, data, img, crest: imgs.crest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
-  }, [imgs, img, kind, data, fy, zoom])
+    drawStory(canvasRef.current, { design, kind, data, img, cut, crest: imgs.crest, wordmark: imgs.wordmark, fy: fy / 100, zoom: zoom / 100 })
+  }, [imgs, img, cut, design, kind, data, fy, zoom])
 
   const onFile = async (e) => {
     const f = e.target.files?.[0]
@@ -73,8 +76,13 @@ function StoryModal({ player, club, data, onClose }) {
     if (uploadUrl.current) URL.revokeObjectURL(uploadUrl.current)
     uploadUrl.current = url
     setError('')
-    setImgs((s) => ({ ...s, upload: loaded }))
+    setImgs((s) => ({ ...s, upload: loaded, uploadCut: null, cutting: true }))
     setSource('upload'); setFy(30); setZoom(100)
+    // El recorte tarda unos segundos (la primera vez baja el modelo):
+    // mientras tanto la historia se ve plana.
+    const uploadCut = await cutoutFrom(loaded)
+    if (uploadUrl.current !== url) return
+    setImgs((s) => ({ ...s, uploadCut, cutting: false }))
   }
 
   const fileName = `${player.slug}-${kind === 'year' ? `rewind-${data.year}` : 'ultimo-partido'}-led-sports.png`
@@ -118,13 +126,20 @@ function StoryModal({ player, club, data, onClose }) {
               ]} />
             </div>
             <div>
+              <h3>Diseño</h3>
+              <Seg label="Diseño" value={design} onChange={setDesign} options={DESIGNS.map((d) => ({ id: d.id, label: d.name }))} />
+            </div>
+            <div>
               <h3>Foto</h3>
               <div className="seg" role="group" aria-label="Foto">
                 <button type="button" aria-pressed={source === 'ficha'} onClick={() => { setSource('ficha'); setFy(30); setZoom(100) }}>La de mi ficha</button>
                 <label className={source === 'upload' ? 'on' : ''}><input type="file" accept="image/*" onChange={onFile} />{imgs.upload ? 'Cambiar foto' : 'Subir otra'}</label>
               </div>
               {imgs.upload && source !== 'upload' && <button type="button" className="lk" onClick={() => setSource('upload')}>Usar la foto que subí</button>}
-              <p className="hint">{fichaFailed && source === 'ficha' ? 'No pudimos usar la foto de tu ficha: subí una desde tu teléfono.' : 'La foto que subas sólo se usa para armar la imagen: no se guarda.'}</p>
+              <p className="hint">{fichaFailed && source === 'ficha' ? 'No pudimos usar la foto de tu ficha: subí una desde tu teléfono.'
+                : source === 'upload' && imgs.cutting ? 'Recortando tu foto para los efectos… (la primera vez tarda unos segundos)'
+                  : source === 'upload' && imgs.upload && !imgs.uploadCut ? 'No pudimos recortar esta foto: la historia sale sin el efecto de profundidad.'
+                    : 'La foto que subas sólo se usa para armar la imagen: no se guarda.'}</p>
             </div>
             <div>
               <h3>Encuadre</h3>
