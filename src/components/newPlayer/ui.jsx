@@ -1,169 +1,113 @@
-import { useRef } from 'react'
-import { Box, Flex, Text, Input, Button, chakra } from '@chakra-ui/react'
-import { keyframes } from '@emotion/react'
-import { FiAlertTriangle, FiInfo } from 'react-icons/fi'
+import { useRef, useState } from 'react'
 
-// ─── PIEZAS DEL ASISTENTE DE ALTA ────────────────────────────────
-// Mismo lenguaje visual que el resto del panel: tarjetas negras con
-// filete naranja arriba, etiquetas en Barlow Condensed y botones con
-// mínimo 44 px de alto para el celular.
+// ─── PIEZAS DEL ASISTENTE DE ALTA (N1 "Pasos", estilo D) ─────────
+// Marcado con las clases de styles/pages/new-player.css (raíz .pg-np).
+// Botones de 44 px de alto como mínimo para el celular.
 
-export const priBtn = {
-  h: '44px', px: 4, borderRadius: '8px', bg: 'brand.orange', color: 'brand.brown',
-  fontFamily: 'mono', fontSize: '14px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase',
-  _hover: { bg: '#ffb35e' }, _active: { bg: 'brand.orangeDark' },
-  _disabled: { opacity: 0.4, cursor: 'not-allowed', _hover: { bg: 'brand.orange' } },
+export const Ico = {
+  search: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>,
+  user: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>,
+  eye: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>,
+  eyeOff: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22" /></svg>,
+  reg: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>,
+  x: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>,
+  ok: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>,
 }
-export const ghostBtn = {
-  h: '44px', px: 4, borderRadius: '8px', variant: 'outline', borderColor: 'brand.brownDark', color: 'brand.amber',
-  fontFamily: 'mono', fontSize: '14px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase',
-  _hover: { bg: '#2a2420', color: 'white' }, _active: { bg: '#2a2420' },
-}
-export const smBtn = { h: '36px', px: 3, fontSize: '13px' }
 
-export const fieldStyle = {
-  h: '44px', borderRadius: '10px', bg: '#151312', border: '1px solid', borderColor: 'brand.brownDark',
-  color: 'white', fontSize: '15px', _placeholder: { color: '#8c7f70' }, _hover: { borderColor: 'brand.gray' },
-  _focus: { borderColor: 'brand.orange', boxShadow: '0 0 0 3px rgba(249,160,63,.2)' },
-  _invalid: { borderColor: '#ff7a66', boxShadow: 'none' },
-}
-export const monoField = { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: '14px' }
-
-export const lbl = { fontFamily: 'mono', fontSize: '12px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'brand.gray' }
-
-export function StepCard({ title, intro, children, right }) {
+export function StepCard({ kicker, title, titleRef, children }) {
   return (
-    <Flex as="section" direction="column" gap={5} p={{ base: 5, md: 7 }} borderRadius="16px" bg="#050404"
-      boxShadow="inset 0 3px 0 #F9A03F" minW={0}>
-      <Flex wrap="wrap" align="flex-end" justify="space-between" gap={3}>
-        <Flex direction="column" gap={1.5}>
-          <Text as="h2" fontFamily="heading" fontSize="36px" lineHeight={1}>{title}</Text>
-          {intro && <Text color="brand.gray" fontSize="15px">{intro}</Text>}
-        </Flex>
-        {right}
-      </Flex>
-      {children}
-    </Flex>
+    <section className="card" aria-labelledby="np-title">
+      <header className="ch">
+        <div>
+          {kicker && <div className="k">{kicker}</div>}
+          <h2 className="t" id="np-title" ref={titleRef} tabIndex={-1}>{title}</h2>
+        </div>
+      </header>
+      <div className="cb">{children}</div>
+    </section>
   )
 }
 
-const PILL = {
-  api: { bg: 'rgba(249,160,63,.14)', color: 'brand.orange' },
-  man: { bg: '#2a2420', color: 'brand.amber' },
-  miss: { bg: 'rgba(255,122,102,.12)', color: '#ff9a8a' },
-  ok: { bg: 'rgba(95,211,141,.12)', color: '#7fe0a5' },
-}
-export function Pill({ kind = 'man', children, ...rest }) {
-  return (
-    <Text as="span" display="inline-flex" alignItems="center" gap={1.5} px={2.5} py={1} borderRadius="full" whiteSpace="nowrap"
-      fontFamily="mono" fontSize="12px" letterSpacing="0.1em" textTransform="uppercase" {...PILL[kind]} {...rest}>
-      {children}
-    </Text>
-  )
+export function Pill({ kind = 'man', children }) {
+  return <span className={`pl pl-${kind}`}>{children}</span>
 }
 
-export function Notice({ kind = 'info', children, ...rest }) {
-  const look = {
-    info: { bg: '#0f0c0a', borderColor: '#2a211b', color: 'brand.amber', icon: FiInfo },
-    warn: { bg: 'rgba(249,160,63,.08)', borderColor: 'rgba(249,160,63,.35)', color: '#ffd9ad', icon: FiAlertTriangle },
-    err: { bg: 'rgba(255,122,102,.08)', borderColor: 'rgba(255,122,102,.35)', color: '#ffc2b8', icon: FiAlertTriangle },
-  }[kind]
-  const Icon = look.icon
-  return (
-    <Flex gap={3} align="flex-start" px={4} py={3} borderRadius="12px" border="1px solid" borderColor={look.borderColor}
-      bg={look.bg} color={look.color} fontSize="14px" lineHeight={1.45} role={kind === 'err' ? 'alert' : undefined} {...rest}>
-      <Box as={Icon} flexShrink={0} mt="2px" boxSize="16px" aria-hidden />
-      <Box flex={1} minW={0}>{children}</Box>
-    </Flex>
-  )
+export function Notice({ kind = 'info', children }) {
+  return <div className={`msg ${kind}`} role={kind === 'err' ? 'alert' : undefined}><div>{children}</div></div>
 }
 
-export function EmptyBox({ children, ...rest }) {
-  return (
-    <Flex direction="column" align="center" gap={2.5} py={7} px={4} borderRadius="12px" border="1px dashed"
-      borderColor="#3a2f27" textAlign="center" color="brand.gray" {...rest}>
-      {children}
-    </Flex>
-  )
+export function EmptyBox({ children, small }) {
+  return <div className={`empty${small ? ' sm' : ''}`}>{children}</div>
 }
 
-const shimmer = keyframes`to { background-position: -200% 0 }`
-export function SkeletonRows({ count = 3, h = '72px' }) {
-  return Array.from({ length: count }, (_, i) => (
-    <Box key={i} h={h} borderRadius="12px" bgImage="linear-gradient(90deg,#120f0d 0%,#1d1814 50%,#120f0d 100%)"
-      bgSize="200% 100%" animation={`${shimmer} 1.2s linear infinite`} />
-  ))
+export function SkeletonRows({ count = 3, h = 64 }) {
+  return Array.from({ length: count }, (_, i) => <div key={i} className="sk" style={{ height: h }} />)
 }
 
-// Pasos arriba del asistente. Sólo se puede saltar a los ya vistos.
-export function Stepper({ steps, current, reached, onGo }) {
-  return (
-    <Flex as="nav" aria-label="Pasos" gap={1.5} overflowX="auto" pb="2px" sx={{ scrollbarWidth: 'none' }}>
-      {steps.map((t, i) => {
-        const n = i + 1
-        const on = n === current
-        const done = !on && n <= reached
-        return (
-          <chakra.button key={t} type="button" onClick={() => done && onGo(n)} aria-current={on ? 'step' : undefined}
-            disabled={!done && !on}
-            display="flex" alignItems="center" gap={2.5} flex="1 0 auto" minH="52px" px={3.5} py={2} borderRadius="12px"
-            border="1px solid" borderColor={on ? 'rgba(249,160,63,.6)' : '#2a211b'} bg={on ? 'rgba(249,160,63,.08)' : '#0f0c0a'}
-            color={on ? 'white' : done ? 'brand.amber' : '#8c7f70'} cursor={done ? 'pointer' : 'default'} textAlign="left"
-            _hover={done ? { borderColor: 'brand.brownDark' } : undefined}
-            _focusVisible={{ outline: '2px solid', outlineColor: 'brand.orange', outlineOffset: '2px' }}>
-            <Flex as="span" align="center" justify="center" boxSize="26px" borderRadius="full" flexShrink={0}
-              fontFamily="mono" fontWeight={700} fontSize="14px" border="1px solid"
-              borderColor={on ? 'brand.orange' : done ? '#2a2420' : 'brand.brownDark'}
-              bg={on ? 'brand.orange' : done ? '#2a2420' : 'transparent'} color={on ? 'brand.brown' : done ? 'brand.orange' : 'inherit'}>
-              {n}
-            </Flex>
-            <Text as="span" fontFamily="mono" fontSize="14px" letterSpacing="0.1em" textTransform="uppercase" whiteSpace="nowrap"
-              display={{ base: on ? 'inline' : 'none', md: 'inline' }}>
-              {t}
-            </Text>
-          </chakra.button>
-        )
-      })}
-    </Flex>
-  )
-}
-
-// Zona para elegir/arrastrar un archivo.
-export function Dropzone({ onFile, title, hint, minH = '220px', accept = 'image/jpeg,image/png,image/webp' }) {
-  const input = useRef(null)
-  const pick = (files) => files?.[0] && onFile(files[0])
+// Pasos arriba del asistente. Sólo se puede volver a los ya vistos.
+// En escritorio es una franja de 5; en el celular, nombre del paso y
+// una barra de 5 tramos.
+export function Stepper({ steps, current, reached, state, onGo }) {
+  const cur = steps[current - 1]
   return (
     <>
-      <Input ref={input} type="file" accept={accept} display="none" onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
-      <chakra.button type="button" onClick={() => input.current?.click()}
-        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files) }}
-        display="flex" flexDirection="column" alignItems="center" justifyContent="center" gap={2.5} w="100%" minH={minH}
-        p={5} borderRadius="14px" border="1.5px dashed" borderColor="brand.brownDark" bg="#0f0c0a" color="brand.gray" textAlign="center"
-        _hover={{ borderColor: 'brand.orange', color: 'white' }}
-        _focusVisible={{ outline: '2px solid', outlineColor: 'brand.orange', outlineOffset: '2px' }}>
-        <Text color="white" fontWeight={600}>{title}</Text>
-        {hint && <Text fontSize="13px">{hint}</Text>}
-      </chakra.button>
+      <nav className="stp" aria-label="Pasos">
+        {steps.map((t, i) => {
+          const n = i + 1
+          const on = n === current
+          const seen = n <= reached
+          const st = state(n)
+          const cls = on ? 'on' : seen ? `done${st === 'bad' ? ' bad' : ''}` : ''
+          return (
+            <button key={t} type="button" className={cls} disabled={!seen} aria-current={on ? 'step' : undefined} onClick={() => !on && onGo(n)}>
+              <i>{!on && seen && st === 'ok' ? '✓' : n}</i>{t}
+            </button>
+          )
+        })}
+      </nav>
+      <div className="stm">
+        <div className="top2"><b>{cur}</b><span>PASO {current} DE {steps.length}</span></div>
+        <div className="bars">
+          {steps.map((t, i) => {
+            const n = i + 1
+            return (
+              <button key={t} type="button" className={n === current ? 'on' : n <= reached ? 'done' : undefined}
+                disabled={n > reached} aria-label={`Paso ${n}: ${t}`} onClick={() => n !== current && onGo(n)} />
+            )
+          })}
+        </div>
+      </div>
     </>
   )
 }
 
-export function Code({ children, ...rest }) {
+// Zona para elegir o arrastrar un archivo.
+export function Dropzone({ onFile, title, hint, minH, accept = 'image/jpeg,image/png,image/webp' }) {
+  const input = useRef(null)
+  const [over, setOver] = useState(false)
+  const pick = (files) => files?.[0] && onFile(files[0])
   return (
-    <Text as="span" fontFamily="ui-monospace, Menlo, monospace" fontSize="13px" color="brand.amber" bg="#0f0c0a"
-      border="1px solid #2a211b" borderRadius="8px" px={2} py="2px" overflowWrap="anywhere" {...rest}>
-      {children}
-    </Text>
+    <>
+      <input ref={input} type="file" accept={accept} hidden onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
+      <button type="button" className={`drop${over ? ' over' : ''}`} style={minH ? { minHeight: minH } : undefined}
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files) }}>
+        <b>{title}</b>
+        {hint && <span>{hint}</span>}
+      </button>
+    </>
   )
 }
 
-export function Initials({ text, size = '48px', fontSize = '20px', src }) {
-  return (
-    <Flex as="span" align="center" justify="center" boxSize={size} borderRadius="full" bg="#2a2420" color="brand.amber"
-      fontFamily="heading" fontSize={fontSize} overflow="hidden" flexShrink={0}>
-      {src ? <chakra.img src={src} alt="" w="100%" h="100%" objectFit="cover" objectPosition="top" /> : text}
-    </Flex>
-  )
+export function Code({ children }) {
+  return <span className="code">{children}</span>
 }
 
-export { Button }
+export function Initials({ text, size = 48, src }) {
+  return (
+    <span className="av" style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
+      {src ? <img src={src} alt="" /> : text}
+    </span>
+  )
+}

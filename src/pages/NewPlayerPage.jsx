@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Flex, Text, Button, Spinner } from '@chakra-ui/react'
-import { FiCheck, FiX } from 'react-icons/fi'
-import { useNavigate } from 'react-router-dom'
-import BackButton from '../components/ui/BackButton'
+import { Link, useNavigate } from 'react-router-dom'
 import { StepPlayer, StepData, StepImages, StepLinks, StepAccess } from '../components/newPlayer/Steps'
-import { Stepper, StepCard, Notice, Code, Initials, priBtn, ghostBtn, smBtn, lbl } from '../components/newPlayer/ui'
+import { Stepper, StepCard, Notice, Code, Initials, Ico } from '../components/newPlayer/ui'
 import { players, playerInitials } from '../data/players'
 import { clubs } from '../data/clubs'
 import { useRoster } from '../lib/rosterStore'
@@ -14,14 +11,16 @@ import {
   searchApiPlayers, fetchApiProfile, positionEs, generatePassword, toWebp, uploadPlayerPhoto, uploadClubCrest,
   createPlayerRequest, formatDate,
 } from '../lib/newPlayer'
+import '../styles/pages/new-player.css'
 
 // ─── ALTA DE JUGADOR · ASISTENTE POR PASOS ───────────────────────
 // 1 Jugador (búsqueda en API-Football) · 2 Datos (importados o a mano)
 // · 3 Foto y escudo · 4 Links y slug · 5 Usuario y contraseña. Al final
 // sube las imágenes a Storage y la función create-player crea la
-// cuenta y guarda la ficha en players/{slug}.
+// cuenta y guarda la ficha en players/{slug}. Diseño N1 "Pasos".
 
 const STEPS = ['Jugador', 'Datos', 'Foto y escudo', 'Links y clave', 'Acceso']
+const TITLES = ['¿A quién sumamos?', 'Datos personales', 'Foto y escudo', 'Links y clave', 'Usuario y contraseña']
 const LOGIN_DOMAIN = import.meta.env.VITE_PLAYER_LOGIN_DOMAIN || DEFAULT_LOGIN_DOMAIN
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -211,12 +210,32 @@ export default function NewPlayerPage() {
   const missing = fields.filter((f) => f.kind === 'miss').length
   const hint = {
     1: !s.pick && !s.skipped ? 'Elegí un resultado o seguí sin API' : s.pick ? `ID ${s.pick} vinculado` : 'Sin ID de API',
-    2: missing ? `${missing} datos sin completar (podés seguir)` : 'Todo completo',
+    2: missing ? `${missing} ${missing === 1 ? 'dato' : 'datos'} sin completar (podés seguir)` : 'Todo completo',
     3: s.photo.status === 'ok' ? 'Foto lista' : 'La foto se puede subir después',
     4: slugCheck.state === 'bad' ? 'Corregí el slug para seguir' : `Clave: ${slug}`,
     5: usernameBad ? 'Revisá el usuario' : 'Último paso',
   }[s.step]
   const go = (n) => set((prev) => ({ step: n, reached: Math.max(prev.reached, n) }))
+  // Estado de cada paso para la franja: ok (listo), bad (frena) o todo.
+  const stepState = (n) => ({
+    1: canNextFor(1) ? 'ok' : 'bad',
+    2: s.profile.status === 'loading' ? 'todo' : missing ? 'todo' : 'ok',
+    3: s.photo.status === 'ok' ? 'ok' : 'todo',
+    4: slugCheck.state === 'bad' || landingCheck.bad || driveCheck.bad ? 'bad' : 'ok',
+    5: usernameBad ? 'bad' : 'ok',
+  }[n])
+  function canNextFor(n) { return n === 1 ? Boolean(s.name.trim()) && ((s.pick && s.profile.status !== 'error') || s.skipped) : true }
+
+  // Al cambiar de paso: el título toma el foco y, si quedó arriba, se ve.
+  const titleRef = useRef(null)
+  const firstPaint = useRef(true)
+  useEffect(() => {
+    if (firstPaint.current) { firstPaint.current = false; return }
+    const el = titleRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    if (el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: 'center' })
+  }, [s.step, s.phase])
 
   // ── Guardado ──
   const payload = (up) => ({
@@ -282,62 +301,60 @@ export default function NewPlayerPage() {
     slug, slugCheck, slugEdited: s.slug != null && s.slug !== slugify(s.name), landingCheck, driveCheck,
     username, usernameBad, email, loginDomain: LOGIN_DOMAIN,
     regenerate: () => set({ pass: generatePassword(), copied: false }),
-    copy,
+    copy, goStep: go,
   }
 
   const photoSrc = s.photo.status === 'ok' ? s.photo.preview : null
   const inForm = s.phase === 'form'
+  const StepBody = [StepPlayer, StepData, StepImages, StepLinks, StepAccess][s.step - 1]
 
   return (
-    <Box px={{ base: 4, md: 6, lg: 10 }} pt={{ base: 4, md: 6 }} pb={20}>
-      <Flex maxW="980px" mx="auto" direction="column" gap={5}>
-        <Flex wrap="wrap" align="flex-end" justify="space-between" gap={3.5}>
-          <Flex direction="column" gap={1} align="flex-start">
-            <BackButton to="/jugadores" label="Jugadores" />
-            <Text as="h1" fontFamily="heading" fontSize={{ base: '44px', md: '60px' }} lineHeight={0.95}>Nuevo jugador</Text>
-          </Flex>
-          {inForm && s.step > 1 && (
-            <Flex align="center" gap={3} pl={2} pr={4} py={2} borderRadius="full" bg="#050404" border="1px solid #2a211b">
-              <Initials text={w.initials} size="40px" fontSize="17px" src={photoSrc} />
-              <Flex direction="column" gap="2px" minW={0}>
-                <Text fontWeight={600} noOfLines={1}>{s.name}</Text>
-                <Text {...lbl} fontSize="11px">{s.pick ? `ID ${s.pick}${clubInfo ? ` · ${clubInfo.name}` : ''}` : 'Sin ID de API'}</Text>
-              </Flex>
-            </Flex>
-          )}
-        </Flex>
+    <div className="pg-np">
+      <Link className="crumb" to="/jugadores">← Jugadores</Link>
+      <div className="head">
+        <div>
+          <h1 className="t">Nuevo jugador</h1>
+          <p>Cinco pasos. Solo el primero es obligatorio.</p>
+        </div>
+        {(s.step > 1 || !inForm) && (
+          <div className="who">
+            <Initials text={w.initials} size={42} src={photoSrc} />
+            <div style={{ minWidth: 0 }}>
+              <b>{s.name}</b>
+              <small>{s.pick ? `ID ${s.pick}${clubInfo ? ` · ${clubInfo.name}` : ''}` : 'Sin ID de API'}</small>
+            </div>
+          </div>
+        )}
+      </div>
 
-        {inForm && (
-          <>
-            <Stepper steps={STEPS} current={s.step} reached={s.reached} onGo={go} />
-            {s.step === 1 && <StepPlayer w={w} />}
-            {s.step === 2 && <StepData w={w} />}
-            {s.step === 3 && <StepImages w={w} />}
-            {s.step === 4 && <StepLinks w={w} />}
-            {s.step === 5 && <StepAccess w={w} />}
+      {inForm && (
+        <>
+          <Stepper steps={STEPS} current={s.step} reached={s.reached} state={stepState} onGo={go} />
+          <StepCard kicker={`Paso ${s.step} de ${STEPS.length}`} title={TITLES[s.step - 1]} titleRef={titleRef}>
+            <StepBody w={w} />
             {s.failed && <Notice kind="err"><b>No se pudo crear.</b> {s.failed}</Notice>}
-            <Flex wrap="wrap" align="center" justify="space-between" gap={3}>
-              <Button {...ghostBtn} onClick={() => go(s.step - 1)} isDisabled={s.step === 1}>Atrás</Button>
-              <Text fontSize="14px" color="brand.gray" order={{ base: 3, sm: 0 }} w={{ base: '100%', sm: 'auto' }} textAlign={{ base: 'center', sm: 'left' }}>{hint}</Text>
-              {s.step < 5
-                ? <Button {...priBtn} onClick={() => go(s.step + 1)} isDisabled={!canNext}>Siguiente</Button>
-                : <Button {...priBtn} onClick={() => runSave()} isDisabled={usernameBad || slugCheck.state === 'bad'}>Crear jugador</Button>}
-            </Flex>
-          </>
-        )}
+          </StepCard>
+          <div className="nav">
+            <button type="button" className="btn o" onClick={() => go(s.step - 1)} disabled={s.step === 1}>Atrás</button>
+            <span className="h" aria-live="polite">{hint}</span>
+            {s.step < 5
+              ? <button type="button" className="btn" onClick={() => go(s.step + 1)} disabled={!canNext}>Siguiente</button>
+              : <button type="button" className="btn" onClick={() => runSave()} disabled={usernameBad || slugCheck.state === 'bad'}>Crear jugador</button>}
+          </div>
+        </>
+      )}
 
-        {s.phase === 'saving' && <Saving s={s} slug={slug} onRetry={() => runSave()} onEdit={() => set({ phase: 'form', step: 4 })} />}
-        {s.phase === 'ok' && (
-          <Success s={s} email={email} copy={copy}
-            onOpen={() => navigate(`/jugador/${s.result.slug}`)}
-            onAnother={() => { previews.current.forEach((u) => URL.revokeObjectURL(u)); previews.current = []; setS(fresh()) }} />
-        )}
-      </Flex>
-    </Box>
+      {s.phase === 'saving' && <Saving s={s} slug={slug} titleRef={titleRef} onRetry={() => runSave()} onEdit={() => set({ phase: 'form', step: 4 })} />}
+      {s.phase === 'ok' && (
+        <Success s={s} email={email} copy={copy} titleRef={titleRef}
+          onOpen={() => navigate(`/jugador/${s.result.slug}`)}
+          onAnother={() => { previews.current.forEach((u) => URL.revokeObjectURL(u)); previews.current = []; setS(fresh()) }} />
+      )}
+    </div>
   )
 }
 
-function Saving({ s, slug, onRetry, onEdit }) {
+function Saving({ s, slug, titleRef, onRetry, onEdit }) {
   const lines = [
     'Subiendo foto y escudo',
     s.withAccount ? 'Creando cuenta en Firebase Authentication' : 'Sin cuenta de acceso',
@@ -347,62 +364,53 @@ function Saving({ s, slug, onRetry, onEdit }) {
   // La función hace cuenta + ficha juntas: las dos líneas avanzan a la par.
   const at = (i) => (i === 2 && s.prog === 1 ? 1 : i)
   return (
-    <StepCard title={`Creando a ${s.name.trim()}`}>
-      <Flex direction="column" gap={1.5} aria-live="polite">
+    <StepCard kicker="Guardando" title={`Creando a ${s.name.trim()}`} titleRef={titleRef}>
+      <div className="prog" aria-live="polite">
         {lines.map((t, i) => {
           const ok = i < s.prog
           const run = at(i) === s.prog && !s.failed
           const bad = at(i) === s.prog && Boolean(s.failed)
-          return (
-            <Flex key={t} align="center" gap={3} minH="40px" fontSize="15px" color={ok || run ? 'white' : bad ? '#ff9a8a' : '#8c7f70'}>
-              <Flex align="center" justify="center" boxSize="22px" borderRadius="full" flexShrink={0}
-                bg={ok ? '#5fd38d' : bad ? '#ff7a66' : run ? 'transparent' : '#2a2420'}>
-                {ok && <FiCheck color="#171514" strokeWidth={3.5} size={13} />}
-                {bad && <FiX color="#171514" strokeWidth={3.5} size={12} />}
-                {run && <Spinner size="xs" color="brand.orange" />}
-              </Flex>
-              {t}
-            </Flex>
-          )
+          return <div key={t} className={ok ? 'ok' : bad ? 'bad' : run ? 'run' : undefined}><i>{ok ? Ico.ok : bad ? Ico.x : null}</i>{t}</div>
         })}
-      </Flex>
+      </div>
       {s.failed && (
         <Notice kind="err">
-          <Flex direction="column" gap={2.5}>
-            <Text><b>No se pudo terminar.</b> {s.failed} Reintentar no duplica la cuenta ni la ficha.</Text>
-            <Flex gap={2} wrap="wrap">
-              <Button {...ghostBtn} {...smBtn} onClick={onRetry}>Reintentar</Button>
-              <Button {...ghostBtn} {...smBtn} onClick={onEdit}>Volver a editar</Button>
-            </Flex>
-          </Flex>
+          <b>No se pudo terminar.</b> {s.failed} Reintentar no duplica la cuenta ni la ficha.
+          <div className="row">
+            <button type="button" className="btn o sm" onClick={onRetry}>Reintentar</button>
+            <button type="button" className="btn o sm" onClick={onEdit}>Volver a editar</button>
+          </div>
         </Notice>
       )}
     </StepCard>
   )
 }
 
-function Success({ s, email, copy, onOpen, onAnother }) {
+function Success({ s, email, copy, titleRef, onOpen, onAnother }) {
   const r = s.result
+  const user = loginUsername(r.email || email, LOGIN_DOMAIN)
   return (
-    <StepCard title={`${s.name.trim()} ya está en el panel`}
-      intro={<>Se guardó en <Code>players/{r.slug}</Code>. Para su landing: <Code>VITE_PLAYER_SLUG={r.slug}</Code></>}>
+    <StepCard kicker="Listo" title={`${s.name.trim()} ya está en el panel`} titleRef={titleRef}>
+      <p className="hint">Se guardó en <Code>players/{r.slug}</Code>. Para su landing: <Code>VITE_PLAYER_SLUG={r.slug}</Code></p>
       {s.syncWarn && <Notice kind="warn">Primera sincronización: {s.syncWarn}</Notice>}
       {r.email && (
-        <Flex direction="column" gap={2.5} p={{ base: 4, md: 5 }} borderRadius="14px" bg="#0f0c0a" border="1px solid rgba(249,160,63,.4)">
-          <Text {...lbl} color="brand.orange">Credenciales · se muestran esta única vez</Text>
-          <Box display="grid" gridTemplateColumns="110px minmax(0,1fr)" gap="8px 12px" fontSize="15px" alignItems="center">
-            <Text color="brand.gray">Usuario</Text><Code justifySelf="start">{loginUsername(r.email || email, LOGIN_DOMAIN)}</Code>
-            <Text color="brand.gray">Contraseña</Text><Code justifySelf="start">{s.pass}</Code>
-          </Box>
-          <Button {...priBtn} {...smBtn} alignSelf="flex-start" onClick={() => copy(`Usuario: ${loginUsername(r.email || email, LOGIN_DOMAIN)}\nContraseña: ${s.pass}`, 'copiedBoth')}>
-            {s.copiedBoth ? 'Copiado' : 'Copiar usuario y contraseña'}
-          </Button>
-        </Flex>
+        <div className="creds">
+          <b>Credenciales · se muestran esta única vez</b>
+          <dl>
+            <dt>Usuario</dt><dd>{user}</dd>
+            <dt>Contraseña</dt><dd>{s.pass}</dd>
+          </dl>
+          <div>
+            <button type="button" className="btn sm" onClick={() => copy(`Usuario: ${user}\nContraseña: ${s.pass}`, 'copiedBoth')}>
+              {s.copiedBoth ? 'Copiado' : 'Copiar usuario y contraseña'}
+            </button>
+          </div>
+        </div>
       )}
-      <Flex wrap="wrap" gap={2.5}>
-        <Button {...priBtn} onClick={onOpen}>Ver su ficha</Button>
-        <Button {...ghostBtn} onClick={onAnother}>Cargar otro jugador</Button>
-      </Flex>
+      <div className="row">
+        <button type="button" className="btn" onClick={onOpen}>Ver su ficha</button>
+        <button type="button" className="btn o" onClick={onAnother}>Cargar otro jugador</button>
+      </div>
     </StepCard>
   )
 }
