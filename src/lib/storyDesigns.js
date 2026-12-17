@@ -9,7 +9,7 @@
 
 import { createKit } from './story/kit'
 import * as estadio from './story/designs/estadio'
-import * as poster from './story/designs/poster'
+import * as doble from './story/designs/doble'
 import * as carta from './story/designs/carta'
 import * as marcador from './story/designs/marcador'
 import * as collage from './story/designs/collage'
@@ -17,11 +17,11 @@ import * as arco from './story/designs/arco'
 
 export { W, H } from './story/kit'
 
-const BY_ID = { estadio, poster, carta, marcador, collage, arco }
+const BY_ID = { estadio, doble, carta, marcador, collage, arco }
 
 export const DESIGNS = [
   { id: 'estadio', name: 'Estadio' },
-  { id: 'poster', name: 'Póster' },
+  { id: 'doble', name: 'Doble' },
   { id: 'carta', name: 'Carta' },
   { id: 'marcador', name: 'Marcador' },
   { id: 'collage', name: 'Collage' },

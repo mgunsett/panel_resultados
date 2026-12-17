@@ -269,5 +269,6 @@ export function createKit(x, data, opts) {
     photo, placeholder, rectOf: img ? rectOf : () => null, hasCut, personRect, drawImg, drawCut, drawMain, blurred, grain,
     fitImg, ourCrest, theirCrest, mark, initialsBadge,
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
+    mainCut: hasCut ? mainPerson(cut).only : null,
   }
 }

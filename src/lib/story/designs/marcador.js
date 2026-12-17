@@ -34,9 +34,11 @@ function tape(k, cx, cy, ang, w = 180) {
 function print(k) {
   const { x } = k
   x.fillStyle = C.bg; x.fillRect(0, 0, W, H)
-  x.save(); x.globalAlpha = 0.5; k.blurred(0, 0, W, H, 30); x.restore()
-  x.fillStyle = 'rgba(15,14,13,.45)'; x.fillRect(0, 0, W, H)
-  k.grain(0.1)
+  // Fondo liso: negro con una luz naranja suave y grano.
+  const g = x.createRadialGradient(W / 2, 820, 80, W / 2, 820, 1100)
+  g.addColorStop(0, 'rgba(242,138,18,.16)'); g.addColorStop(1, 'rgba(242,138,18,0)')
+  x.fillStyle = g; x.fillRect(0, 0, W, H)
+  k.grain(0.12)
   const P = { x: 300, y: 250, w: 730, h: 1360 }
   x.save(); x.translate(P.x + P.w / 2, P.y + P.h / 2); x.rotate(0.025); x.translate(-P.w / 2, -P.h / 2)
   k.shadow('rgba(0,0,0,.6)', 50, 0, 20); x.fillStyle = PAPER; x.fillRect(-14, -14, P.w + 28, P.h + 28); k.noShadow()

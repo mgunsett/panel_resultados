@@ -72,6 +72,15 @@ function base(k, side) {
   // Foto en un recorte.
   const F = { x: 250, y: 430, w: 560, h: 1000 }
   x.save(); k.shadow('rgba(0,0,0,.6)', 40); x.fillStyle = '#000'; x.fillRect(F.x, F.y, F.w, F.h); x.restore()
+  // Nombre vertical, grande, detrás del jugador.
+  x.save(); x.translate(1010, 850); x.rotate(-Math.PI / 2)
+  const ln = k.lastName.toUpperCase()
+  const ns = k.fit(ln, `400 {s}px ${AF}`, 820, 190, 90)
+  k.shadow('rgba(0,0,0,.5)', 24)
+  x.font = `400 ${ns}px ${AF}`; x.textAlign = 'center'; x.fillStyle = C.ink; x.fillText(ln, 0, 0)
+  k.noShadow()
+  if (k.firstName) k.track(k.firstName.toUpperCase(), 0, 52, `400 40px ${AF}`, C.or, 10, 'center')
+  x.restore()
   const r = k.photo(F.x, F.y, F.w, F.h)
   const pr = k.personRect(F.x + F.w / 2 + 10, 300, 1180)
   if (pr) {
@@ -85,9 +94,6 @@ function base(k, side) {
     x.fillStyle = k.lin(F.x, 0, F.x + F.w, 0, [[0, 'rgba(200,70,10,.45)'], [0.5, 'rgba(200,70,10,0)']]); x.fillRect(F.x, F.y, F.w, F.h)
     k.grain(0.12, 'overlay', [F.x, F.y, F.w, F.h])
   }
-  // Nombre vertical.
-  x.save(); x.translate(980, 900); x.rotate(-Math.PI / 2)
-  k.track(k.P.nombre.toUpperCase(), 0, 0, `400 46px ${AF}`, C.or, 6, 'center'); x.restore()
   // Escudo arriba a la izquierda.
   k.ourCrest(64, 96, 110)
   return F

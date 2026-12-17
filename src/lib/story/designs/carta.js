@@ -62,7 +62,7 @@ function border(k) {
 function card(k, big, bigLab, attrs) {
   const { x } = k
   // Jugador: dentro de la carta y saliendo por arriba.
-  const pr = k.personRect(640, T0 - 30, 820)
+  const pr = k.personRect(575, T0 - 30, 820)
   if (pr) {
     x.save(); shape(x, 0); x.clip(); k.drawMain(pr, 40)
     x.fillStyle = k.lin(0, 820, 0, 1060, [[0, 'rgba(27,16,6,0)'], [1, 'rgba(27,16,6,.98)']]); x.fillRect(L0, 820, R0 - L0, 250)
@@ -79,12 +79,12 @@ function card(k, big, bigLab, attrs) {
   }
   // Rating, posición y escudo.
   k.shadow('rgba(0,0,0,.6)', 16)
-  if (big) { k.fit(big, `400 {s}px ${AF}`, 250, 170, 90); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(big, 280, 480) }
-  if (bigLab) k.track(bigLab, 280, 520, `800 22px ${BF}`, GOLD, 3, 'center')
-  if (k.posShort) k.txt(k.posShort, 280, 600, `400 64px ${AF}`, GOLD, 'center')
+  if (big) { k.fit(big, `400 {s}px ${AF}`, 250, 170, 90); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(big, 255, 480) }
+  if (bigLab) k.track(bigLab, 255, 520, `800 22px ${BF}`, GOLD, 3, 'center')
+  if (k.posShort) k.txt(k.posShort, 255, 600, `400 64px ${AF}`, GOLD, 'center')
   k.noShadow()
-  x.fillStyle = 'rgba(255,210,138,.5)'; x.fillRect(230, 630, 100, 2)
-  k.ourCrest(220, 660, 120)
+  x.fillStyle = 'rgba(255,210,138,.5)'; x.fillRect(205, 630, 100, 2)
+  k.ourCrest(195, 660, 120)
   // Nombre.
   const name = k.lastName.toUpperCase()
   k.fit(name, `400 {s}px ${AF}`, 640, 110, 60); x.fillStyle = GOLD; x.textAlign = 'center'; x.fillText(name, W / 2, 1130)
@@ -97,7 +97,7 @@ function card(k, big, bigLab, attrs) {
     k.fit(a.v, `400 {s}px ${AF}`, 150, 76, 40); x.fillStyle = C.ink; x.textAlign = 'right'; x.fillText(a.v, X + 140, Y)
     k.txt(a.l, X + 160, Y, `400 46px ${AF}`, GOLD)
   })
-  k.mark(W / 2, 1500, 110)
+  k.mark(W / 2, 1660, 140)
 }
 
 export function last(k) {
