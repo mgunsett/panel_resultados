@@ -19,6 +19,7 @@ import { useAuth } from '../lib/auth'
 import MatchEditor from '../components/match/MatchEditor'
 import { useChangePassword } from '../components/account/ChangePassword'
 import ExportMenu from '../components/stats/ExportMenu'
+import StoryMaker from '../components/players/StoryMaker'
 import { Face, Crest } from '../components/d/bits'
 import '../styles/pages/ficha.css'
 
@@ -29,7 +30,8 @@ import '../styles/pages/ficha.css'
 // partido a partido, último partido, áreas de juego, todos los
 // partidos (se abren), por competición y temporadas.
 // La carga manual se abre en una ventana encima (?tab=carga).
-// Con una cuenta de jugador queda en lectura: sin cargar ni editar.
+// Con una cuenta de jugador queda en lectura: sin cargar ni editar, y
+// suma "Crear mi historia" (historia de Instagram, ver StoryMaker).
 
 const SRC_CLASS = { auto: 's-auto', bloq: 's-bloq', manual: 's-manual', vacio: 's-vacio' }
 const RES_COLOR = { G: 'var(--ok)', E: 'var(--mute)', P: 'var(--bad)' }
@@ -317,6 +319,7 @@ export default function PlayerDetailPage() {
             <PersonalData profile={player.profile} layout="grid" onEdit={readOnly ? undefined : () => edit.open('profile')} />
             <div className="rs"><span className={`tag st-${status.id}`}>{status.label}</span> {status.reason}</div>
             <div className="acts">
+              {readOnly && hasStats && !isDT && <StoryMaker player={player} club={club} stats={stats} disabled={statsLoading} />}
               {!readOnly && <button type="button" className="btn" onClick={openCarga}>Cargar resultado <span>→</span></button>}
               {!readOnly && club && <button type="button" className="btn o" onClick={() => navigate(`/club/${club.id}`)}>Cargar para todo el club <span>→</span></button>}
               <div className="two">
