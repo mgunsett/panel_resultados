@@ -25,8 +25,8 @@ function exposure(k, shape, r) {
 
 // El escudo del club, gigante detrás del jugador: en blanco y negro y
 // teñido de naranja, para que se lea como la silueta de antes pero con
-// los detalles del escudo. Asoma la parte de arriba: se corta justo
-// donde empiezan los datos.
+// los detalles del escudo. Asoma la parte de arriba y se desvanece
+// hasta desaparecer donde empiezan los datos.
 const CREST_CUT = 1280
 function crestGhost(crest) {
   const size = 1100; const s = Math.min(size / crest.width, size / crest.height)
@@ -40,6 +40,12 @@ function crestGhost(crest) {
   cx.globalCompositeOperation = 'source-atop'
   cx.fillStyle = C.or; cx.globalAlpha = 0.55; cx.fillRect(0, 0, W, H)
   cx.globalAlpha = 1; cx.fillStyle = 'rgba(184,90,6,.3)'; cx.fillRect(0, 0, W, H)
+  // Abajo se va desvaneciendo hasta desaparecer donde empiezan los datos:
+  // sin un borde marcado.
+  cx.globalCompositeOperation = 'destination-out'
+  const g = cx.createLinearGradient(0, CREST_CUT - 300, 0, CREST_CUT)
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.6, 'rgba(0,0,0,.65)'); g.addColorStop(1, 'rgba(0,0,0,1)')
+  cx.fillStyle = g; cx.fillRect(0, CREST_CUT - 300, W, 300)
   return c
 }
 
