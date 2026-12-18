@@ -25,12 +25,15 @@ function exposure(k, shape, r) {
 
 // El escudo del club, gigante detrás del jugador: en blanco y negro y
 // teñido de naranja, para que se lea como la silueta de antes pero con
-// los detalles del escudo.
+// los detalles del escudo. Asoma la parte de arriba: se corta justo
+// donde empiezan los datos.
+const CREST_CUT = 1280
 function crestGhost(crest) {
-  const size = 900; const s = Math.min(size / crest.width, size / crest.height)
+  const size = 1100; const s = Math.min(size / crest.width, size / crest.height)
   const w = crest.width * s; const h = crest.height * s
   const c = document.createElement('canvas'); c.width = W; c.height = H
-  const cx = c.getContext('2d'); const X = 600 - w / 2; const Y = 690 - h / 2
+  const cx = c.getContext('2d'); const X = W / 2 - w / 2; const Y = CREST_CUT - h * 0.72
+  cx.beginPath(); cx.rect(0, 0, W, CREST_CUT); cx.clip()
   cx.filter = 'grayscale(1) contrast(1.2) brightness(1.05)'
   cx.drawImage(crest, X, Y, w, h)
   cx.filter = 'none'
