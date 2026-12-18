@@ -110,7 +110,7 @@ function card(k, big, bigLab, attrs) {
       if (list.length > 1) x.fillRect(W / 2 - 1, 1196, 2, rows * 92 - 10)
       list.forEach((a, i) => {
         const col = i % 2; const row = Math.floor(i / 2)
-        const X = col ? W / 2 + 60 : 250; const Y = 1262 + row * 92
+        const X = col ? W / 2 + 25 : 250; const Y = 1262 + row * 92
         k.fit(a.v, `400 {s}px ${AF}`, 150, 76, 40); x.fillStyle = C.ink; x.textAlign = 'right'; x.fillText(a.v, X + 140, Y)
         k.txt(a.s, X + 160, Y, `400 46px ${AF}`, GOLD)
       })
