@@ -101,27 +101,38 @@ function base(k, side) {
   return F
 }
 
+// Palabra escrita a mano, inclinada. Devuelve dónde termina, para que
+// la flecha salga de ahí.
+function handTag(k, tag, X, Y) {
+  const { x } = k
+  const ang = -0.2
+  x.save(); x.translate(X, Y); x.rotate(ang); k.txt(tag, 0, 0, `400 64px ${MF}`, C.or)
+  const tw = x.measureText(tag).width; x.restore()
+  // Punta derecha de la palabra, a media altura de las letras.
+  const mx = tw + 18; const my = -24
+  return [X + mx * Math.cos(ang) - my * Math.sin(ang), Y + mx * Math.sin(ang) + my * Math.cos(ang)]
+}
+
 function trio(k, [a, b, c], tag) {
   const { x } = k
-  if (a) {
-    k.layer('stats', [64, 160, W - 128, 1420], () => {
-      const A = stat(k, a, 64, 440, 'left')
-      if (b) {
-        stat(k, b, 64, 1000, 'left', 290)
-        // Círculo a mano sobre el número del medio y flechas.
-        x.font = `400 290px ${AF}`
-        const bw = Math.min(520, x.measureText(b.v).width)
-        scribble(k, ellipse(64 + bw / 2 + 10, 900, bw / 2 + 70, 150), 4)
-      }
-      arrow(k, [A.w + 260, 170], [A.w + 90, 330], [40, -40], 8)
-      if (c) {
-        const Cc = stat(k, c, W - 64, 1520, 'right')
-        arrow(k, [230, 1500], [W - 64 - Cc.w - 30, 1440], [0, 90], 12)
-      }
-    })
-  }
-  // Palabra escrita a mano.
-  x.save(); x.translate(120, 1680); x.rotate(-0.2); k.txt(tag, 0, 0, `400 64px ${MF}`, C.or); x.restore()
+  if (!a) { handTag(k, tag, 90, 1660); return }
+  k.layer('stats', [64, 160, W - 128, 1520], () => {
+    const A = stat(k, a, 64, 440, 'left')
+    if (b) {
+      stat(k, b, 64, 1000, 'left', 290)
+      // Círculo a mano sobre el número del medio y flechas.
+      x.font = `400 290px ${AF}`
+      const bw = Math.min(520, x.measureText(b.v).width)
+      scribble(k, ellipse(64 + bw / 2 + 10, 900, bw / 2 + 70, 150), 4)
+    }
+    arrow(k, [A.w + 260, 170], [A.w + 90, 330], [40, -40], 8)
+    // La frase a mano y, si hay tercer número, la flecha sale de ella.
+    const end = handTag(k, tag, 90, 1660)
+    if (c) {
+      const Cc = stat(k, c, W - 64, 1520, 'right')
+      arrow(k, end, [W - 64 - Cc.w - 30, 1440], [0, 40], 12)
+    }
+  })
 }
 
 export function last(k) {
