@@ -272,7 +272,7 @@ export function StoryModal({ player, club, data, onClose }) {
     setError('')
     setImgs((s) => ({ ...s, upload: loaded, uploadCut: null, cutting: true }))
     setSource('upload'); reset()
-    // El recorte tarda unos segundos (la primera vez baja el modelo):
+    // El recorte tarda unos segundos (la primera vez baja el modelo, ~90 MB):
     // mientras tanto la historia se ve plana.
     const uploadCut = await cutoutFrom(loaded)
     if (uploadUrl.current !== url) return
@@ -304,7 +304,7 @@ export function StoryModal({ player, club, data, onClose }) {
   const share = () => run((file) => navigator.share({ files: [file], title: kind === 'year' ? `Mi ${data.year}` : 'Mi último partido' }))
 
   const photoHint = fichaFailed && source === 'ficha' ? 'No pudimos usar la foto de tu ficha: subí una desde tu teléfono.'
-    : source === 'upload' && imgs.cutting ? 'Recortando tu foto para los efectos… (la primera vez tarda unos segundos)'
+    : source === 'upload' && imgs.cutting ? 'Recortando tu foto para los efectos… Puede tardar hasta un minuto (la primera vez descarga el recortador, unos 100 MB). Mientras tanto podés seguir eligiendo.'
       : source === 'upload' && imgs.upload && !imgs.uploadCut ? 'No pudimos recortar esta foto: la historia sale sin el efecto de profundidad.'
         : 'La foto que subas sólo se usa para armar la imagen: no se guarda.'
   const moved = tgt === 'photo' ? Boolean(pan.x || pan.y || zoom !== 100) : Boolean(lay.x || lay.y || lay.s !== 1)

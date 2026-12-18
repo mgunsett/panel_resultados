@@ -6,7 +6,7 @@ profundidad (el año entrelazado, el jugador delante del título y saliéndose d
 la carta). Si un jugador no tiene recorte, su historia sale igual pero plana.
 
 Para un jugador nuevo, generalo con [rembg](https://github.com/danielgatis/rembg)
-(modelo `isnet-general-use`), por ejemplo:
+(modelo `isnet-general-use`, el mismo que recorta en el navegador las fotos que suben los jugadores), por ejemplo:
 
 ```
 rembg i -m isnet-general-use public/players/nuevo.webp public/players/recorte/nuevo.webp
