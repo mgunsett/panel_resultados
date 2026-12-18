@@ -8,14 +8,15 @@ import { clubs } from '../../data/clubs'
 import '../../styles/pages/story.css'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
-// Botón para la ficha + ventana con la vista previa y las opciones:
-// último partido o rewind del año, diseño (con miniaturas), qué datos
-// mostrar (con sugeridos según la posición), foto (la de la ficha o una
-// que suba) y encuadre. En la vista previa se elige qué mover (la foto,
-// el nombre, el número grande o los datos) tocándolo o con los botones,
-// y se arrastra (dos dedos / la rueda para el tamaño); también con los
-// controles. Todo se dibuja en el navegador: la foto subida no se
-// guarda en ningún lado, y lo que se elige tampoco.
+// Botón para la ficha + ventana con la vista previa. Lo simple va al
+// frente y ya viene armado (foto de la ficha recortada, escudo y datos
+// sugeridos para su posición): el jugador elige la historia (último
+// partido o rewind), el diseño, prende o apaga datos de una lista corta
+// y descarga. Lo demás queda en "Ajustes avanzados", cerrado: subir otra
+// foto y mover o agrandar la foto, el nombre, el número grande o los
+// datos (en la vista previa o con los controles). Todo se dibuja en el
+// navegador: la foto subida no se guarda en ningún lado, y lo que se
+// elige tampoco.
 
 const WORDMARK = '/brand/led-sports-horizontal.webp'
 const PAN_X = 540
@@ -107,6 +108,9 @@ export function StoryModal({ player, club, data, onClose }) {
   const [layersBy, setLayersBy] = useState({})
   const [target, setTarget] = useState('photo')
   const [placed, setPlaced] = useState({})
+  // Ajustes avanzados (subir foto, mover y agrandar): cerrados de entrada.
+  const [adv, setAdv] = useState(false)
+  const [more, setMore] = useState(false)
   const uploadUrl = useRef(null)
 
   useEffect(() => {
@@ -127,6 +131,7 @@ export function StoryModal({ player, club, data, onClose }) {
     Promise.all([loadStoryFonts(), loadImage(player.photo), loadImage(club?.crest), loadImage(WORDMARK), loadFichaCutout(player.photo), loadImage(rivalCrestSrc(data.last)), loadSilhouette(player.slug)]).then(([, ficha, crest, wordmark, fichaCut, rivalCrest, silhouette]) => {
       if (!alive) return
       setFichaFailed(Boolean(player.photo) && !ficha)
+      if (!ficha) setAdv(true) // sin foto de la ficha, a mano para subir una
       setImgs((s) => ({ ...s, ficha, fichaCut: ficha ? fichaCut : null, crest, rivalCrest, silhouette, wordmark, ready: true }))
     })
     return () => { alive = false }
@@ -198,6 +203,7 @@ export function StoryModal({ player, club, data, onClose }) {
   }
   const startOf = (p) => ({ x: p.x, y: p.y, sx: p.x, sy: p.y, pan, lay, moved: false })
   const onPointerDown = (e) => {
+    if (!adv) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const pts = [...pointers.current.values()]
@@ -235,7 +241,7 @@ export function StoryModal({ player, club, data, onClose }) {
   // Rueda del mouse: tamaño. Se registra a mano para poder frenar el scroll.
   const wheelRef = useRef(null)
   wheelRef.current = (e) => {
-    if (tgt === 'photo' && !img) return
+    if (!adv || (tgt === 'photo' && !img)) return
     e.preventDefault(); setSize(sizeOf() - e.deltaY * 0.08)
   }
   useEffect(() => {
@@ -250,15 +256,23 @@ export function StoryModal({ player, club, data, onClose }) {
   const options = useMemo(() => statOptions(data, kind), [data, kind])
   const chosen = statKeys[kind]
   const shown = usedStats(design, kind, chosen)
+  const suggested = useMemo(() => suggestedStats(data, kind), [data, kind])
+  // La lista: primero los sugeridos para su posición, después el resto.
+  // Los datos salen en la historia en el orden de la lista.
+  const ordered = useMemo(() => [...suggested.map((k) => options.find((o) => o.k === k)).filter(Boolean), ...options.filter((o) => !suggested.includes(o.k))], [options, suggested])
   const toggleStat = (k) => setStatKeys((all) => {
     const cur = all[kind]
-    const next = cur.includes(k) ? cur.filter((x) => x !== k) : cur.length >= MAX_STATS ? cur : [...cur, k]
-    return { ...all, [kind]: next }
+    if (!cur.includes(k) && cur.length >= MAX_STATS) return all
+    const on = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]
+    return { ...all, [kind]: ordered.map((o) => o.k).filter((x) => on.includes(x)) }
   })
-  const suggested = suggestedStats(data, kind)
   const isSuggested = suggested.join() === chosen.join()
   const pos = positionOf(data)
-  const fitsN = shown.length
+  const fit = (DESIGNS.find((d) => d.id === design) || DESIGNS[0]).fits[kind]
+  const cap = fit.n + (fit.hero && chosen.includes('rating') ? 1 : 0)
+  const designName = DESIGNS.find((d) => d.id === design)?.name
+  const extra = ordered.filter((o) => !suggested.includes(o.k) && !chosen.includes(o.k))
+  const list = more ? ordered : ordered.filter((o) => suggested.includes(o.k) || chosen.includes(o.k))
 
   const onFile = async (e) => {
     const f = e.target.files?.[0]
@@ -289,7 +303,7 @@ export function StoryModal({ player, club, data, onClose }) {
   const run = async (fn) => {
     setBusy(true); setError('')
     try { await fn(await toFile()) } catch (err) {
-      if (err?.name !== 'AbortError') setError('No se pudo generar la imagen. Probá subiendo tu foto con "Subir otra".')
+      if (err?.name !== 'AbortError') setError('No se pudo generar la imagen. Probá subiendo tu foto en "Ajustes avanzados".')
     } finally { setBusy(false) }
   }
   const download = () => run(async (file) => {
@@ -319,18 +333,22 @@ export function StoryModal({ player, club, data, onClose }) {
         <div className="dh"><h2 className="t">Crear mi historia</h2><button type="button" ref={closeRef} className="x" aria-label="Cerrar" onClick={onClose}>×</button></div>
         <div className="stg">
           <div className="pvw">
-            <div className={`pv${dragging ? ' drag' : ''}${img || tgt !== 'photo' ? ' can' : ''}`}>
+            <div className={`pv${dragging ? ' drag' : ''}${adv && (img || tgt !== 'photo') ? ' can' : ''}`}>
               <canvas ref={canvasRef} width={W} height={H} role="img" aria-label="Vista previa de la historia"
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
               {/* Marca de lo que se está moviendo (no sale en la imagen). */}
-              {box && <div className="sel" aria-hidden="true" style={{ left: `${(box.x0 / W) * 100}%`, top: `${(box.y0 / H) * 100}%`, width: `${((box.x1 - box.x0) / W) * 100}%`, height: `${((box.y1 - box.y0) / H) * 100}%` }}><span>{LAYER_NAMES[tgt]}</span></div>}
+              {adv && box && <div className="sel" aria-hidden="true" style={{ left: `${(box.x0 / W) * 100}%`, top: `${(box.y0 / H) * 100}%`, width: `${((box.x1 - box.x0) / W) * 100}%`, height: `${((box.y1 - box.y0) / H) * 100}%` }}><span>{LAYER_NAMES[tgt]}</span></div>}
               {!imgs.ready && <div className="ld">Preparando…</div>}
             </div>
-            <div className="mv" role="group" aria-label="Qué mover">
-              <span>Mover</span>
-              {targets.map((id) => <button type="button" key={id} aria-pressed={tgt === id} onClick={() => setTarget(id)}>{LAYER_NAMES[id]}</button>)}
-            </div>
-            <p className="tip"><span className="lg">Tocá el nombre, el número o los datos para elegirlo. Arrastrá para moverlo; con la rueda del mouse cambiás el tamaño.</span><span className="sm">Tocá para elegir · arrastrá para mover · pellizcá para el tamaño</span></p>
+            {adv && (
+              <>
+                <div className="mv" role="group" aria-label="Qué mover">
+                  <span>Mover</span>
+                  {targets.map((id) => <button type="button" key={id} aria-pressed={tgt === id} onClick={() => setTarget(id)}>{LAYER_NAMES[id]}</button>)}
+                </div>
+                <p className="tip"><span className="lg">Tocá el nombre, el número o los datos para elegirlo. Arrastrá para moverlo; con la rueda del mouse cambiás el tamaño.</span><span className="sm">Tocá para elegir · arrastrá para mover · pellizcá para el tamaño</span></p>
+              </>
+            )}
           </div>
 
           <div className="op">
@@ -355,64 +373,77 @@ export function StoryModal({ player, club, data, onClose }) {
             </section>
 
             <section>
-              <h3><span>3</span>Datos</h3>
-              <div className="dts" role="group" aria-label="Datos a mostrar">
-                {options.map((o) => {
-                  const i = chosen.indexOf(o.k)
-                  const on = i >= 0
+              <h3><span>3</span>Datos <em>· {shown.length} en la historia</em></h3>
+              <ul className="dts" aria-label="Datos a mostrar">
+                {list.map((o) => {
+                  const on = chosen.includes(o.k)
                   const out = on && !shown.includes(o.k)
+                  const full = !on && chosen.length >= MAX_STATS
                   return (
-                    <button type="button" key={o.k} aria-pressed={on} className={out ? 'out' : ''} disabled={!on && chosen.length >= MAX_STATS}
-                      title={out ? 'No entra en este diseño' : undefined} onClick={() => toggleStat(o.k)}>
-                      {on && <i>{i + 1}</i>}<span>{o.name}</span><b>{o.v}</b>
-                    </button>
+                    <li key={o.k}>
+                      <label className={`${on ? 'on' : ''}${out ? ' out' : ''}${full ? ' full' : ''}`} title={out ? `No entra en ${designName}` : full ? `Hasta ${MAX_STATS} datos: apagá otro primero` : undefined}>
+                        <input type="checkbox" role="switch" checked={on} disabled={full} onChange={() => toggleStat(o.k)} />
+                        <span className="nm">{o.name}{out && <small>no entra</small>}</span>
+                        <b>{o.v}</b>
+                        <i aria-hidden="true" />
+                      </label>
+                    </li>
                   )
                 })}
+              </ul>
+              <div className="dtf">
+                {extra.length > 0 && <button type="button" className="lk" aria-expanded={more} onClick={() => setMore((m) => !m)}>{more ? 'Ver menos' : `Ver más datos (${extra.length})`}</button>}
+                {!isSuggested && <button type="button" className="lk" onClick={() => setStatKeys((all) => ({ ...all, [kind]: suggested }))}>Volver a los sugeridos{pos ? ` para ${POS_NAME[pos]}` : ''}</button>}
               </div>
               <p className="hint">
-                Se muestran en el orden en que los marcás{chosen.length >= MAX_STATS ? ` (hasta ${MAX_STATS})` : ''}. {DESIGNS.find((d) => d.id === design)?.name} muestra {fitsN === chosen.length ? (fitsN === 1 ? 'el que elegiste' : `los ${fitsN}`) : `los primeros ${fitsN}`}{design === 'estadio' || design === 'doble' || design === 'carta' ? (chosen.includes('rating') ? ' (el rating va en el número grande)' : '') : ''}.
+                {chosen.length > cap ? `${designName} muestra hasta ${cap}: los que dicen “no entra” no salen. ` : ''}
+                {fit.hero && chosen.includes('rating') ? 'El rating va en el número grande.' : ''}
               </p>
-              {!isSuggested && <button type="button" className="lk" onClick={() => setStatKeys((all) => ({ ...all, [kind]: suggested }))}>Usar los sugeridos{pos ? ` para ${POS_NAME[pos]}` : ''}</button>}
-            </section>
-
-            <section>
-              <h3><span>4</span>Foto</h3>
-              <div className="seg" role="group" aria-label="Foto">
-                <button type="button" aria-pressed={source === 'ficha'} onClick={() => { setSource('ficha'); reset() }}>La de mi ficha</button>
-                <label className={source === 'upload' ? 'on' : ''}><input type="file" accept="image/*" onChange={onFile} />{imgs.upload ? 'Cambiar foto' : 'Subir otra'}</label>
-              </div>
-              {imgs.upload && source !== 'upload' && <button type="button" className="lk" onClick={() => { setSource('upload'); reset() }}>Usar la foto que subí</button>}
-              <p className="hint">{photoHint}</p>
-            </section>
-
-            <section>
-              <h3><span>5</span>Tamaño y posición <em>· {LAYER_NAMES[tgt]}</em></h3>
-              <p className="hint">Elegí qué ajustar con los botones de “Mover” o tocándolo en la vista previa.</p>
-              {tgt === 'photo' ? (
-                <div className="rgs">
-                  <Range id="st-z" label="Tamaño" value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} onChange={setZoom} format={(v) => `${v}%`} />
-                  <Range id="st-x" label="Horizontal" value={pan.x} min={-PAN_X} max={PAN_X} onChange={(v) => setPan((p) => ({ ...p, x: v }))} format={fmtX} />
-                  <Range id="st-y" label="Vertical" value={pan.y} min={-PAN_Y} max={PAN_Y} onChange={(v) => setPan((p) => ({ ...p, y: v }))} format={fmtY} />
-                </div>
-              ) : (
-                <div className="rgs">
-                  <Range id="st-lz" label="Tamaño" value={Math.round(lay.s * 100)} min={SCALE_MIN} max={SCALE_MAX} onChange={(v) => scaleLayer(tgt, v)} format={(v) => `${v}%`} />
-                  <Range id="st-lx" label="Horizontal" value={lay.x} min={-LAYER_X} max={LAYER_X} onChange={(v) => moveLayer(tgt, v, lay.y)} format={fmtX} />
-                  <Range id="st-ly" label="Vertical" value={lay.y} min={-LAYER_Y} max={LAYER_Y} onChange={(v) => moveLayer(tgt, lay.x, v)} format={fmtY} />
-                </div>
-              )}
-              <div className="rst">
-                <button type="button" className="lk" onClick={resetTarget} disabled={!moved}>{tgt === 'photo' ? 'Volver a centrar la foto' : `Volver ${tgt === 'stats' ? 'los datos' : tgt === 'name' ? 'el nombre' : 'el número'} a su lugar`}</button>
-                <button type="button" className="lk" onClick={resetAll} disabled={!anyMoved}>Volver todo a como estaba</button>
-              </div>
             </section>
 
             <div className="go">
               {canShare && <button type="button" className="btn" onClick={share} disabled={busy || !imgs.ready}>Compartir</button>}
-              <button type="button" className={canShare ? 'btn o' : 'btn'} onClick={download} disabled={busy || !imgs.ready}>{busy ? 'Generando…' : 'Descargar imagen'}</button>
+              <button type="button" className={canShare ? 'btn o' : 'btn'} onClick={download} disabled={busy || !imgs.ready}>{busy ? 'Generando…' : 'Descargar historia'}</button>
             </div>
             {error && <p className="err" role="alert">{error}</p>}
-            <p className="hint">Subila a tu historia de Instagram y etiquetá a LED Sports.</p>
+            <p className="hint ctr">Subila a tu historia de Instagram y etiquetá a LED Sports.</p>
+
+            <details className="adv" open={adv} onToggle={(e) => setAdv(e.currentTarget.open)}>
+              <summary><b>Ajustes avanzados</b><span>Usar otra foto · mover y agrandar</span></summary>
+              <div className="advb">
+                <section>
+                  <h3>Foto</h3>
+                  <div className="seg" role="group" aria-label="Foto">
+                    <button type="button" aria-pressed={source === 'ficha'} onClick={() => { setSource('ficha'); reset() }}>La de mi ficha</button>
+                    <label className={source === 'upload' ? 'on' : ''}><input type="file" accept="image/*" onChange={onFile} />{imgs.upload ? 'Cambiar foto' : 'Subir otra'}</label>
+                  </div>
+                  {imgs.upload && source !== 'upload' && <button type="button" className="lk" onClick={() => { setSource('upload'); reset() }}>Usar la foto que subí</button>}
+                  <p className="hint">{photoHint}</p>
+                </section>
+
+                <section>
+                  <h3>Mover y agrandar <em>· {LAYER_NAMES[tgt]}</em></h3>
+                  <p className="hint">Elegí qué ajustar con los botones de “Mover” (debajo de la vista previa) o tocándolo en la vista previa.</p>
+                  {tgt === 'photo' ? (
+                    <div className="rgs">
+                      <Range id="st-z" label="Tamaño" value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} onChange={setZoom} format={(v) => `${v}%`} />
+                      <Range id="st-x" label="Horizontal" value={pan.x} min={-PAN_X} max={PAN_X} onChange={(v) => setPan((p) => ({ ...p, x: v }))} format={fmtX} />
+                      <Range id="st-y" label="Vertical" value={pan.y} min={-PAN_Y} max={PAN_Y} onChange={(v) => setPan((p) => ({ ...p, y: v }))} format={fmtY} />
+                    </div>
+                  ) : (
+                    <div className="rgs">
+                      <Range id="st-lz" label="Tamaño" value={Math.round(lay.s * 100)} min={SCALE_MIN} max={SCALE_MAX} onChange={(v) => scaleLayer(tgt, v)} format={(v) => `${v}%`} />
+                      <Range id="st-lx" label="Horizontal" value={lay.x} min={-LAYER_X} max={LAYER_X} onChange={(v) => moveLayer(tgt, v, lay.y)} format={fmtX} />
+                      <Range id="st-ly" label="Vertical" value={lay.y} min={-LAYER_Y} max={LAYER_Y} onChange={(v) => moveLayer(tgt, lay.x, v)} format={fmtY} />
+                    </div>
+                  )}
+                  <div className="rst">
+                    <button type="button" className="lk" onClick={resetTarget} disabled={!moved}>{tgt === 'photo' ? 'Volver a centrar la foto' : `Volver ${tgt === 'stats' ? 'los datos' : tgt === 'name' ? 'el nombre' : 'el número'} a su lugar`}</button>
+                    <button type="button" className="lk" onClick={resetAll} disabled={!anyMoved}>Volver todo a como estaba</button>
+                  </div>
+                </section>
+              </div>
+            </details>
           </div>
         </div>
       </div>
@@ -432,7 +463,7 @@ export default function StoryMaker({ player, club, stats, disabled }) {
       <div className="tx">
         <span className="kk">Para tu Instagram</span>
         <h2 className="t">Creá tu historia</h2>
-        <p>{data.last ? 'Tu último partido' : ''}{data.last && data.season ? ' o ' : ''}{data.season ? `tu Rewind ${data.year}` : ''}, en 6 diseños, con la foto y los datos que quieras.</p>
+        <p>{data.last ? 'Tu último partido' : ''}{data.last && data.season ? ' o ' : ''}{data.season ? `tu Rewind ${data.year}` : ''}, lista para descargar en 4 diseños.</p>
       </div>
       <div className="mk" aria-hidden="true">
         <i><b>{data.last?.rating ? String(Number(data.last.rating).toFixed(1)).replace('.', ',') : 'FINAL'}</b></i>

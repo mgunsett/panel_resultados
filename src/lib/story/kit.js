@@ -114,6 +114,35 @@ function darkWordmark(img) {
   return c
 }
 
+// Color principal del club, sacado del escudo: el tono con más píxeles
+// saturados. Sin escudo (o si es blanco y negro), el naranja de LED.
+const crestColors = new WeakMap()
+export function crestColor(crest) {
+  if (!crest) return null
+  if (crestColors.has(crest)) return crestColors.get(crest)
+  let res = null
+  try {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64
+    const cx = c.getContext('2d'); cx.drawImage(crest, 0, 0, 64, 64)
+    const d = cx.getImageData(0, 0, 64, 64).data
+    const bins = Array.from({ length: 24 }, () => ({ n: 0, r: 0, g: 0, b: 0 }))
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 200) continue
+      const r = d[i] / 255; const g = d[i + 1] / 255; const b = d[i + 2] / 255
+      const mx = Math.max(r, g, b); const mn = Math.min(r, g, b); const sat = mx ? (mx - mn) / mx : 0
+      if (sat < 0.35 || mx < 0.2) continue
+      let h = 0
+      if (mx === r) h = ((g - b) / (mx - mn)) % 6; else if (mx === g) h = (b - r) / (mx - mn) + 2; else h = (r - g) / (mx - mn) + 4
+      const bin = bins[Math.floor((((h * 60) + 360) % 360) / 15)]
+      bin.n++; bin.r += d[i]; bin.g += d[i + 1]; bin.b += d[i + 2]
+    }
+    const best = bins.reduce((a, b) => (b.n > a.n ? b : a))
+    if (best.n > 40) res = [best.r / best.n, best.g / best.n, best.b / best.n].map(Math.round)
+  } catch { res = null }
+  crestColors.set(crest, res)
+  return res
+}
+
 export function createKit(x, data, opts) {
   const { player: P, last: L, season: S } = data
   // Encuadre que elige el jugador: px/py corren la foto (en píxeles de la
@@ -283,5 +312,6 @@ export function createKit(x, data, opts) {
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
     chosen, ratingChosen, layer, placed,
     mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null, crest: crest || null,
+    clubRgb: crestColor(crest) || [242, 138, 18],
   }
 }
