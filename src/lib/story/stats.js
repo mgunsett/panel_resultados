@@ -74,29 +74,31 @@ export function yearOptions(S) {
 export const statOptions = (data, kind) => (kind === 'year' ? yearOptions(data?.season) : lastOptions(data?.last))
 
 // Sugeridos por posición, en orden: los diseños usan los primeros.
+// Son 7 para que la carta (rating aparte + 6 atributos) salga completa.
 const SUGGEST = {
   last: {
-    ARQ: ['rating', 'atajadas', 'golesRec', 'min', 'pases'],
-    DEF: ['rating', 'quites', 'intercep', 'duelos', 'min'],
-    MED: ['rating', 'goles', 'asist', 'pclave', 'pases', 'min'],
-    DEL: ['rating', 'goles', 'tirosArco', 'asist', 'regates', 'min'],
-    '': ['rating', 'goles', 'asist', 'min', 'pases', 'duelos'],
+    ARQ: ['rating', 'atajadas', 'golesRec', 'min', 'pases', 'duelos', 'pclave'],
+    DEF: ['rating', 'quites', 'intercep', 'duelos', 'min', 'pases', 'faltasR'],
+    MED: ['rating', 'goles', 'asist', 'pclave', 'pases', 'min', 'duelos'],
+    DEL: ['rating', 'goles', 'tirosArco', 'asist', 'regates', 'min', 'tiros'],
+    '': ['rating', 'goles', 'asist', 'min', 'pases', 'duelos', 'pclave'],
   },
   year: {
-    ARQ: ['pj', 'atajadas', 'rating', 'min', 'tit'],
-    DEF: ['pj', 'quites', 'intercep', 'rating', 'min', 'duelos'],
-    MED: ['pj', 'goles', 'asist', 'pclave', 'rating', 'min'],
-    DEL: ['pj', 'goles', 'asist', 'tirosArco', 'rating', 'min'],
-    '': ['pj', 'goles', 'asist', 'rating', 'min', 'tit'],
+    ARQ: ['pj', 'atajadas', 'rating', 'min', 'tit', 'golesRec', 'pases'],
+    DEF: ['pj', 'quites', 'intercep', 'rating', 'min', 'duelos', 'tit'],
+    MED: ['pj', 'goles', 'asist', 'pclave', 'rating', 'min', 'pases'],
+    DEL: ['pj', 'goles', 'asist', 'tirosArco', 'rating', 'min', 'regates'],
+    '': ['pj', 'goles', 'asist', 'rating', 'min', 'tit', 'pclave'],
   },
 }
-export const MAX_STATS = 6
+// Hasta 7: el rating más los 6 atributos de la carta.
+export const MAX_STATS = 7
 
 export function suggestedStats(data, kind) {
   const opts = statOptions(data, kind)
   const keys = SUGGEST[kind === 'year' ? 'year' : 'last'][positionOf(data) || ''] || []
   const picked = keys.filter((k) => opts.some((o) => o.k === k))
   // Si faltan datos, se completa con los primeros que haya.
-  for (const o of opts) { if (picked.length >= 4) break; if (!picked.includes(o.k)) picked.push(o.k) }
+  for (const o of opts) { if (picked.length >= MAX_STATS) break; if (!picked.includes(o.k)) picked.push(o.k) }
   return picked.slice(0, MAX_STATS)
 }
