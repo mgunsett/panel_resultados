@@ -67,10 +67,14 @@ function strip(k) {
 function name(k, P) {
   const { x } = k
   x.save(); x.translate(P.x + P.w / 2, P.y + P.h / 2); x.rotate(0.025); x.translate(-P.w / 2, -P.h / 2)
-  k.shadow('rgba(0,0,0,.6)', 16)
-  if (k.firstName) k.txt(k.firstName.toUpperCase(), 124, P.h - 200, `700 38px ${BF}`, C.soft)
-  k.fit(k.lastName.toUpperCase(), `400 {s}px ${AF}`, P.w - 170, 130, 60); x.fillStyle = C.ink; x.textAlign = 'left'; x.fillText(k.lastName.toUpperCase(), 120, P.h - 70)
-  k.noShadow(); x.restore()
+  const ns = k.fit(k.lastName.toUpperCase(), `400 {s}px ${AF}`, P.w - 170, 130, 60)
+  const nw = Math.max(x.measureText(k.lastName.toUpperCase()).width, 300)
+  k.layer('name', [120, P.h - 240, nw, 190], () => {
+    k.shadow('rgba(0,0,0,.6)', 16)
+    if (k.firstName) k.txt(k.firstName.toUpperCase(), 124, P.h - 200, `700 38px ${BF}`, C.soft)
+    x.font = `400 ${ns}px ${AF}`; x.fillStyle = C.ink; x.textAlign = 'left'; x.fillText(k.lastName.toUpperCase(), 120, P.h - 70)
+  })
+  x.restore()
 }
 
 export function last(k) {
@@ -83,16 +87,21 @@ export function last(k) {
   x.save(); x.translate(S.x + S.w / 2, S.y + S.h / 2); x.rotate(-0.018); x.translate(-S.w / 2, -S.h / 2)
   const crest = (home, Y) => (home === m.homeIsUs ? k.ourCrest(S.w / 2 - 75, Y, 150) : k.theirCrest(S.w / 2 - 75, Y, 150))
   crest(true, 70)
-  k.txt(String(m.hs), S.w / 2, 560, `400 330px ${AF}`, C.dark, 'center')
-  k.track('FINAL', S.w / 2, 690, `800 34px ${BF}`, C.dark, 6, 'center')
-  k.txt(String(m.as), S.w / 2, 1060, `400 330px ${AF}`, C.dark, 'center')
+  k.layer('hero', [20, 300, S.w - 40, 780], () => {
+    k.txt(String(m.hs), S.w / 2, 560, `400 330px ${AF}`, C.dark, 'center')
+    k.track('FINAL', S.w / 2, 690, `800 34px ${BF}`, C.dark, 6, 'center')
+    k.txt(String(m.as), S.w / 2, 1060, `400 330px ${AF}`, C.dark, 'center')
+  })
   crest(false, 1170)
   x.restore()
-  // Debajo de la foto: números del partido.
-  const st = k.lastStats.slice(0, 3)
-  const line = st.map((s) => `${s.v} ${s.l}`).join('   ·   ')
-  k.fit(line, `400 {s}px ${AF}`, 580, 46); x.fillStyle = C.or; x.textAlign = 'left'
-  x.save(); x.translate(P.x + 122, P.y + P.h - 14); x.rotate(0.025); x.fillText(line, 0, 0); x.restore()
+  // Debajo de la foto: los datos elegidos.
+  const line = k.chosen.slice(0, 3).map((s) => `${s.v} ${s.l}`).join('   ·   ')
+  if (line) {
+    x.save(); x.translate(P.x + 122, P.y + P.h - 14); x.rotate(0.025)
+    const fs = k.fit(line, `400 {s}px ${AF}`, 580, 46); const lw = x.measureText(line).width
+    k.layer('stats', [0, -fs * 0.8, lw, fs * 0.84], () => { x.font = `400 ${fs}px ${AF}`; x.fillStyle = C.or; x.textAlign = 'left'; x.fillText(line, 0, 0) })
+    x.restore()
+  }
   k.track([m.date, m.comp].filter(Boolean).join('  ·  ').toUpperCase(), W / 2, 1712, `700 22px ${BF}`, C.soft, 3, 'center')
   k.mark(W / 2, 1736, 120)
 }
@@ -104,21 +113,27 @@ export function year(k) {
   name(k, P)
   x.save(); x.translate(S.x + S.w / 2, S.y + S.h / 2); x.rotate(-0.018); x.translate(-S.w / 2, -S.h / 2)
   k.ourCrest(S.w / 2 - 70, 60, 140)
-  k.track('REWIND', S.w / 2, 270, `800 30px ${BF}`, C.dark, 6, 'center')
-  k.txt(String(k.year), S.w / 2, 360, `400 96px ${AF}`, C.dark, 'center')
-  x.fillStyle = C.dark; x.fillRect(S.w / 2 - 50, 392, 100, 5)
-  const st = k.pick(k.yearStats, ['pj', 'goles', 'asist'])
-  const list = st.length === 3 ? st : k.yearStats.slice(0, 3)
-  list.forEach((s, i) => {
-    const Y = 610 + i * 300
-    k.fit(s.v, `400 {s}px ${AF}`, S.w - 60, 230, 80); x.fillStyle = C.dark; x.textAlign = 'center'; x.fillText(s.v, S.w / 2, Y)
-    k.track(s.l, S.w / 2, Y + 52, `800 30px ${BF}`, C.dark, 4, 'center')
+  k.layer('hero', [30, 230, S.w - 60, 172], () => {
+    k.track('REWIND', S.w / 2, 270, `800 30px ${BF}`, C.dark, 6, 'center')
+    k.txt(String(k.year), S.w / 2, 360, `400 96px ${AF}`, C.dark, 'center')
+    x.fillStyle = C.dark; x.fillRect(S.w / 2 - 50, 392, 100, 5)
   })
+  const list = k.chosen.slice(0, 3)
+  if (list.length) {
+    k.layer('stats', [20, 440, S.w - 40, list.length * 300 - 20], () => {
+      list.forEach((s, i) => {
+        const Y = 610 + i * 300
+        k.fit(s.v, `400 {s}px ${AF}`, S.w - 60, 230, 80); x.fillStyle = C.dark; x.textAlign = 'center'; x.fillText(s.v, S.w / 2, Y)
+        k.fit(s.l, `800 {s}px ${BF}`, S.w - 60, 30, 18); k.track(s.l, S.w / 2, Y + 52, x.font, C.dark, 4, 'center')
+      })
+    })
+  }
   x.restore()
-  const r = k.yearStats.find((s) => s.k === 'rating'); const mi = k.yearStats.find((s) => s.k === 'min')
-  const line = [r && `${r.v} RATING`, mi && `${mi.v} MINUTOS`].filter(Boolean).join('   ·   ')
-  k.fit(line, `400 {s}px ${AF}`, 580, 46); x.fillStyle = C.or
-  x.save(); x.translate(P.x + 122, P.y + P.h - 14); x.rotate(0.025); x.textAlign = 'left'; x.fillText(line, 0, 0); x.restore()
+  const line = k.chosen.slice(3, 5).map((s) => `${s.v} ${s.l}`).join('   ·   ')
+  if (line) {
+    k.fit(line, `400 {s}px ${AF}`, 580, 46); x.fillStyle = C.or
+    x.save(); x.translate(P.x + 122, P.y + P.h - 14); x.rotate(0.025); x.textAlign = 'left'; x.fillText(line, 0, 0); x.restore()
+  }
   k.track(`TEMPORADA ${k.year}  ·  ${String(k.P.club || '').toUpperCase()}`, W / 2, 1712, `700 22px ${BF}`, C.soft, 3, 'center')
   k.mark(W / 2, 1736, 120)
 }

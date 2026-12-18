@@ -1,7 +1,10 @@
 // ─── KIT DE DIBUJO DE LAS HISTORIAS ──────────────────────────────
 // Lo que comparten los seis diseños: colores, tipografías, texto que se
 // ajusta al ancho, la foto (con el encuadre que eligió el jugador), el
-// jugador recortado, texturas y los datos ya formateados.
+// jugador recortado, texturas, los datos ya formateados (story/stats.js)
+// y las capas que el jugador mueve (nombre, número grande y datos).
+
+import { lastOptions, suggestedStats, yearOptions } from './stats'
 
 export const W = 1080
 export const H = 1920
@@ -21,7 +24,6 @@ const POS_SHORT = { Arquero: 'ARQ', Defensor: 'DEF', Mediocampista: 'MED', Delan
 export const n = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
 export const dec = (v, d) => Number(v).toFixed(d).replace('.', ',')
 export const miles = (v) => Number(v).toLocaleString('es-AR')
-export const pct = (a, b) => (n(a) !== null && n(b) ? Math.round((n(a) / n(b)) * 100) : null)
 export function fecha(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
   return m ? `${Number(m[3])} ${MES[Number(m[2]) - 1]} ${m[1]}` : ''
@@ -116,7 +118,7 @@ export function createKit(x, data, opts) {
   const { player: P, last: L, season: S } = data
   // Encuadre que elige el jugador: px/py corren la foto (en píxeles de la
   // historia) y zoom la agranda o achica (0,6 a 2).
-  const { img, cut, crest, rivalCrest, wordmark, silhouette, px = 0, py = 0, zoom = 1 } = opts
+  const { img, cut, crest, rivalCrest, wordmark, silhouette, px = 0, py = 0, zoom = 1, kind = 'last', stats: statKeys, layers = {} } = opts
   const fy = 0.3
 
   const fit = (t, font, max, size, min = 24) => {
@@ -233,7 +235,6 @@ export function createKit(x, data, opts) {
   const firstName = parts.length > 1 ? parts.slice(0, -1).join(' ') : ''
   const posShort = POS_SHORT[P.pos] || (L?.posicion || S?.posicion || '').toUpperCase()
   const isGK = L?.posicion === 'ARQ' || P.pos === 'Arquero'
-  const plural = (v, a, b) => (Number(v) === 1 ? a : b)
   const match = L && (() => {
     const away = L.condicion === 'V'
     const us = P.club || 'Mi club'; const them = L.rival || 'Rival'
@@ -245,40 +246,42 @@ export function createKit(x, data, opts) {
       date: fecha(L.fecha), comp: L.competicion || '',
     }
   })()
-  // Números del partido, del más vistoso al menos. { v, l (corto), long }
-  const lastStats = L ? [
-    n(L.rating) !== null && { k: 'rating', v: dec(L.rating, 1), l: 'RATING', long: 'Rating' },
-    ...(isGK
-      ? [n(L.atajadas) !== null && { k: 'atajadas', v: String(L.atajadas), l: 'ATAJ.', long: plural(L.atajadas, 'Atajada', 'Atajadas') },
-        { k: 'golesRec', v: String(n(L.golesRec) ?? 0), l: 'G. REC.', long: 'Goles rec.' }]
-      : [{ k: 'goles', v: String(n(L.goles) ?? 0), l: plural(n(L.goles) ?? 0, 'GOL', 'GOLES'), long: plural(n(L.goles) ?? 0, 'Gol', 'Goles') },
-        { k: 'asist', v: String(n(L.asistencias) ?? 0), l: 'ASIST.', long: plural(n(L.asistencias) ?? 0, 'Asistencia', 'Asistencias') }]),
-    n(L.minutos) !== null && { k: 'min', v: `${L.minutos}'`, l: 'MIN', long: 'Minutos' },
-    pct(L.pasesOk, L.pases) !== null && { k: 'pases', v: `${pct(L.pasesOk, L.pases)}%`, l: 'PASES', long: 'Pases' },
-    n(L.duelos) ? { k: 'duelos', v: `${n(L.duelosG) ?? 0}/${L.duelos}`, l: 'DUELOS', long: 'Duelos' } : null,
-    n(L.tiros) ? { k: 'tiros', v: `${n(L.tirosArco) ?? 0}/${L.tiros}`, l: 'AL ARCO', long: 'Al arco' } : null,
-    n(L.pasesClave) !== null ? { k: 'pclave', v: String(L.pasesClave), l: 'P. CLAVE', long: 'Pases clave' } : null,
-  ].filter(Boolean) : []
-  const yearStats = S ? [
-    { k: 'pj', v: String(S.partidos), l: plural(S.partidos, 'PARTIDO', 'PARTIDOS'), long: plural(S.partidos, 'Partido', 'Partidos') },
-    ...(isGK && n(S.atajadas) !== null
-      ? [{ k: 'atajadas', v: String(S.atajadas), l: 'ATAJ.', long: 'Atajadas' }]
-      : [{ k: 'goles', v: String(n(S.goles) ?? 0), l: plural(n(S.goles) ?? 0, 'GOL', 'GOLES'), long: plural(n(S.goles) ?? 0, 'Gol', 'Goles') },
-        { k: 'asist', v: String(n(S.asistencias) ?? 0), l: 'ASIST.', long: plural(n(S.asistencias) ?? 0, 'Asistencia', 'Asistencias') }]),
-    n(S.minutos) !== null && { k: 'min', v: miles(S.minutos), l: 'MIN', long: 'Minutos' },
-    n(S.rating) !== null && { k: 'rating', v: dec(S.rating, 2), l: 'RATING', long: 'Rating prom.' },
-    n(S.titular) !== null && { k: 'tit', v: String(S.titular), l: 'TITULAR', long: 'De titular' },
-    n(S.pasesClave) !== null && { k: 'pclave', v: String(S.pasesClave), l: 'P. CLAVE', long: 'Pases clave' },
-    pct(S.duelosG, S.duelos) !== null && { k: 'duelos', v: `${pct(S.duelosG, S.duelos)}%`, l: 'DUELOS', long: 'Duelos gan.' },
-  ].filter(Boolean) : []
+  // Todos los datos posibles y los que eligió el jugador, en su orden.
+  const lastStats = lastOptions(L)
+  const yearStats = yearOptions(S)
+  const pool = kind === 'year' ? yearStats : lastStats
+  const chosen = (statKeys || suggestedStats(data, kind)).map((k) => pool.find((s) => s.k === k)).filter(Boolean)
+  const ratingChosen = chosen.find((s) => s.k === 'rating') || null
   const pick = (list, keys) => keys.map((k) => list.find((s) => s.k === k)).filter(Boolean)
   const without = (list, keys) => list.filter((s) => !keys.includes(s.k))
+
+  // ── Capas que el jugador puede mover y agrandar ──
+  // El nombre, el número grande y el bloque de datos se dibujan dentro de
+  // layer(id, caja, dibujo): la caja ([x, y, ancho, alto], en el sistema
+  // de coordenadas del momento) es lo que se arrastra y se agranda desde
+  // su centro. Se anota dónde quedó cada una, ya movida, para que la
+  // ventana marque la elegida y se pueda tocar para elegirla.
+  const placed = {}
+  const layer = (id, box, draw) => {
+    const t = layers[id] || {}
+    const s = t.s ?? 1; const cx = box[0] + box[2] / 2; const cy = box[1] + box[3] / 2
+    x.save()
+    x.translate(cx + (t.x || 0), cy + (t.y || 0)); x.scale(s, s); x.translate(-cx, -cy)
+    const m = x.getTransform()
+    const pts = [[box[0], box[1]], [box[0] + box[2], box[1]], [box[0], box[1] + box[3]], [box[0] + box[2], box[1] + box[3]]]
+      .map(([px0, py0]) => [m.a * px0 + m.c * py0 + m.e, m.b * px0 + m.d * py0 + m.f])
+    const r = { x0: Math.min(...pts.map((p) => p[0])), y0: Math.min(...pts.map((p) => p[1])), x1: Math.max(...pts.map((p) => p[0])), y1: Math.max(...pts.map((p) => p[1])) }
+    const o = placed[id]
+    placed[id] = o ? { x0: Math.min(o.x0, r.x0), y0: Math.min(o.y0, r.y0), x1: Math.max(o.x1, r.x1), y1: Math.max(o.y1, r.y1) } : r
+    try { draw() } finally { x.restore() }
+  }
 
   return {
     x, P, L, S, year: S?.anio, fit, txt, track, spread, lin, shadow, noShadow,
     photo, placeholder, rectOf: img ? rectOf : () => null, hasCut, personRect, drawImg, drawCut, drawMain, blurred, grain,
     fitImg, ourCrest, theirCrest, mark, initialsBadge,
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
-    mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null,
+    chosen, ratingChosen, layer, placed,
+    mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null, crest: crest || null,
   }
 }

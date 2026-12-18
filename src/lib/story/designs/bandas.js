@@ -32,18 +32,23 @@ function base(k, kicker) {
   const nm = k.P.nombre.toUpperCase()
   x.font = `800 40px ${BF}`
   const tw = Math.min(W - 200, k.track(nm, -9999, -9999, `800 40px ${BF}`, 'transparent', 8))
-  x.fillStyle = C.orDeep; x.fillRect(W / 2 - tw / 2 - 30, 250, tw + 60, 66)
-  k.track(nm, W / 2, 298, `800 40px ${BF}`, C.cream, 8, 'center')
+  k.layer('name', [W / 2 - tw / 2 - 30, 250, tw + 60, 66], () => {
+    x.fillStyle = C.orDeep; x.fillRect(W / 2 - tw / 2 - 30, 250, tw + 60, 66)
+    k.track(nm, W / 2, 298, `800 40px ${BF}`, C.cream, 8, 'center')
+  })
   k.track(kicker, W / 2, 360, `800 22px ${BF}`, C.dark, 6, 'center')
 }
 
 function rows(k, list, small) {
   const { x } = k
+  const box = [BX, ROWS[0] - 50, BW, (ROWS[list.length - 1] ?? ROWS[0]) + BH - ROWS[0] + 50]
   // Bandas (detrás del jugador).
-  list.forEach((s, i) => {
-    const y = ROWS[i]
-    x.fillStyle = k.lin(BX, 0, BX + BW, 0, [[0, C.orDeep], [0.35, C.or], [1, C.or]]); x.fillRect(BX, y, BW, BH)
-  })
+  if (list.length) {
+    k.layer('stats', box, () => list.forEach((s, i) => {
+      const y = ROWS[i]
+      x.fillStyle = k.lin(BX, 0, BX + BW, 0, [[0, C.orDeep], [0.35, C.or], [1, C.or]]); x.fillRect(BX, y, BW, BH)
+    }))
+  }
   // Jugador de cuerpo entero.
   const pr = k.personRect(270, 430, 1330, 620)
   if (pr) {
@@ -53,7 +58,8 @@ function rows(k, list, small) {
     k.photo(62, 452, 376, 1186)
   }
   // Números y rótulos.
-  list.forEach((s, i) => {
+  if (!list.length) return
+  k.layer('stats', box, () => list.forEach((s, i) => {
     const y = ROWS[i]
     const nx = BX + 150
     const sz = k.fit(s.v, `400 {s}px ${AF}`, 270, 300, 120)
@@ -63,18 +69,13 @@ function rows(k, list, small) {
     const lx = BX + BW - 30
     k.track(small, lx, y + 60, `800 26px ${BF}`, 'rgba(243,236,226,.9)', 8, 'right')
     k.fit(s.long.toUpperCase(), `400 {s}px ${AF}`, BW - 330, 84, 40); x.fillStyle = '#ffffff'; x.textAlign = 'right'; x.fillText(s.long.toUpperCase(), lx, y + 148)
-  })
+  }))
 }
 
 export function last(k) {
   const m = k.match
   base(k, `ÚLTIMO PARTIDO  ·  ${m.date.toUpperCase()}`)
-  const hasR = k.lastStats[0]?.k === 'rating'
-  const rest = k.without(k.lastStats, ['rating'])
-  const a = rest.find((s) => s.k === 'goles' || s.k === 'atajadas') || rest[0]
-  const b = rest.find((s) => s !== a && s.k === 'asist' && s.v !== '0') || rest.find((s) => s !== a && s.k === 'min')
-  const c = rest.find((s) => s !== a && s !== b)
-  rows(k, [hasR && k.lastStats[0], a, b, !hasR && c].filter(Boolean).slice(0, 3), 'EN EL PARTIDO')
+  rows(k, k.chosen.slice(0, 3), 'EN EL PARTIDO')
   k.track(`${m.home} ${m.hs}–${m.as} ${m.away}`.toUpperCase(), BX + BW / 2 + 40, 1520, `400 44px ${AF}`, C.dark, 2, 'center')
   if (m.comp) k.track(m.comp.toUpperCase(), BX + BW / 2 + 40, 1562, `700 20px ${BF}`, 'rgba(18,17,16,.6)', 4, 'center')
   k.mark(BX + BW / 2 + 40, 1600, 130, true)
@@ -82,11 +83,14 @@ export function last(k) {
 
 export function year(k) {
   base(k, `REWIND ${k.year}  ·  TODAS LAS COMPETICIONES`)
-  const S = k.yearStats
-  const list = k.pick(S, ['pj', 'goles', 'asist'])
-  rows(k, list.length === 3 ? list : S.slice(0, 3), `EN ${k.year}`)
-  const rt = S.find((s) => s.k === 'rating'); const mn = S.find((s) => s.k === 'min')
-  k.track([mn && `${mn.v} MINUTOS`, rt && `${rt.v} RATING`].filter(Boolean).join('  ·  '), BX + BW / 2 + 40, 1520, `400 44px ${AF}`, C.dark, 2, 'center')
+  const S = k.chosen
+  rows(k, S.slice(0, 3), `EN ${k.year}`)
+  const line = S.slice(3, 5).map((s) => `${s.v} ${s.l}`).join('  ·  ')
+  if (line) {
+    let fs = 44
+    for (; fs > 26; fs -= 2) if (k.track(line, -9999, -9999, `400 ${fs}px ${AF}`, 'transparent', 2) <= BW - 20) break
+    k.track(line, BX + BW / 2 + 40, 1520, `400 ${fs}px ${AF}`, C.dark, 2, 'center')
+  }
   k.track(String(k.P.club || '').toUpperCase(), BX + BW / 2 + 40, 1562, `700 20px ${BF}`, 'rgba(18,17,16,.6)', 4, 'center')
   k.mark(BX + BW / 2 + 40, 1600, 130, true)
 }
