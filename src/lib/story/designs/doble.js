@@ -1,8 +1,8 @@
 import { AF, BF, C, H, SF, W } from '../kit'
 
 // ─── 2 · DOBLE ───────────────────────────────────────────────────
-// Doble exposición: sobre fondo crema, una silueta gigante del jugador
-// rellena con la foto en naranja, y el jugador nítido por delante. El
+// Doble exposición: sobre fondo crema, el escudo del club gigante en
+// naranja (sin escudo, una silueta del jugador rellena con la foto), y el jugador nítido por delante. El
 // rating (o el año) calado enorme detrás y tres números abajo.
 
 // La silueta del jugador rellena con la foto (en blanco y negro) y
@@ -20,6 +20,23 @@ function exposure(k, shape, r) {
   cx.globalCompositeOperation = 'source-atop'
   cx.fillStyle = C.or; cx.globalAlpha = 0.45; cx.fillRect(0, 0, W, H)
   cx.globalAlpha = 1; cx.fillStyle = 'rgba(184,90,6,.25)'; cx.fillRect(0, 0, W, H)
+  return c
+}
+
+// El escudo del club, gigante detrás del jugador: en blanco y negro y
+// teñido de naranja, para que se lea como la silueta de antes pero con
+// los detalles del escudo.
+function crestGhost(crest) {
+  const size = 900; const s = Math.min(size / crest.width, size / crest.height)
+  const w = crest.width * s; const h = crest.height * s
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const cx = c.getContext('2d'); const X = 600 - w / 2; const Y = 690 - h / 2
+  cx.filter = 'grayscale(1) contrast(1.2) brightness(1.05)'
+  cx.drawImage(crest, X, Y, w, h)
+  cx.filter = 'none'
+  cx.globalCompositeOperation = 'source-atop'
+  cx.fillStyle = C.or; cx.globalAlpha = 0.55; cx.fillRect(0, 0, W, H)
+  cx.globalAlpha = 1; cx.fillStyle = 'rgba(184,90,6,.3)'; cx.fillRect(0, 0, W, H)
   return c
 }
 
@@ -44,7 +61,10 @@ function base(k, big, kicker, bigLab) {
 
   const ghost = k.personRect(700, 120, 1500)
   const main = k.personRect(470, 360, 980)
-  if (k.silhouette && k.img) {
+  if (k.crest) {
+    // Detrás va el escudo del club del jugador.
+    x.save(); x.globalAlpha = 0.9; x.globalCompositeOperation = 'multiply'; x.drawImage(crestGhost(k.crest), 0, 0); x.restore()
+  } else if (k.silhouette && k.img) {
     // Silueta propia del jugador (de espaldas): sólo la forma, rellena con
     // la otra foto, igual que la silueta del recorte.
     x.save(); x.globalAlpha = 0.95; x.globalCompositeOperation = 'multiply'; x.drawImage(exposure(k, k.silhouette, silRect(k.silhouette)), 0, 0); x.restore()

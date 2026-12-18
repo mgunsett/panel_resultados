@@ -282,6 +282,6 @@ export function createKit(x, data, opts) {
     fitImg, ourCrest, theirCrest, mark, initialsBadge,
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
     chosen, ratingChosen, layer, placed,
-    mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null,
+    mainCut: hasCut ? mainPerson(cut).only : null, silhouette: silhouette || null, crest: crest || null,
   }
 }
