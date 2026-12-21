@@ -1,10 +1,11 @@
 import { AF, BF, C, H, W } from '../kit'
 
 // ─── FOCO ────────────────────────────────────────────────────────
-// La foto a pantalla completa arriba, con un haz de luz naranja que cae
-// sobre el jugador y se funde a negro; abajo el apellido enorme, el
-// marcador en una caja con sombra naranja y una fila de cuatro números.
+// La foto a pantalla completa arriba, fundida a negro; abajo el apellido
+// enorme, el marcador en una caja con sombra naranja y una fila de
+// cuatro números grandes con separadores.
 
+const GREEN = '#3ecf7a' // la puntuación
 const SK = -0.12 // inclinación de los textos "itálicos"
 
 function slanted(k, t, X, Y, font, color, align = 'left', stroke) {
@@ -15,31 +16,14 @@ function slanted(k, t, X, Y, font, color, align = 'left', stroke) {
   x.restore()
 }
 
-function beam(k) {
-  const { x } = k
-  x.save(); x.globalCompositeOperation = 'screen'
-  // Tres capas cada vez más anchas y suaves: el haz no tiene borde duro.
-  ;[[60, 0.16], [140, 0.12], [240, 0.08]].forEach(([spread, a]) => {
-    const g = x.createLinearGradient(0, 0, 0, 1250)
-    g.addColorStop(0, `rgba(242,138,18,${a * 2})`); g.addColorStop(0.6, `rgba(242,138,18,${a * 0.6})`); g.addColorStop(1, 'rgba(242,138,18,0)')
-    x.fillStyle = g
-    x.beginPath(); x.moveTo(690 - spread * 0.4, 0); x.lineTo(730 + spread * 0.4, 0); x.lineTo(940 + spread, 1250); x.lineTo(300 - spread, 1250); x.closePath(); x.fill()
-  })
-  x.restore()
-  x.fillStyle = k.lin(0, 0, W, 0, [[0, 'rgba(242,138,18,0)'], [0.6, C.or], [1, 'rgba(242,138,18,.3)']]); x.fillRect(0, 0, W, 8)
-}
-
 function base(k, kicker, sub) {
   const { x } = k
   const BG = '#0d0c0b'
   x.fillStyle = BG; x.fillRect(0, 0, W, H)
   // Foto de fondo a pantalla completa (hasta donde empiezan los datos).
   const PH = 1360
-  const r = k.photo(0, 0, W, PH)
+  k.photo(0, 0, W, PH)
   x.fillStyle = 'rgba(10,9,8,.22)'; x.fillRect(0, 0, W, PH)
-  beam(k)
-  // Con recorte, el jugador vuelve a dibujarse encima: queda iluminado.
-  if (r && k.hasCut) k.drawMain(r, 40, () => x.rect(0, 0, W, PH))
   x.fillStyle = k.lin(0, 0, 0, 320, [[0, 'rgba(10,9,8,.7)'], [1, 'rgba(10,9,8,0)']]); x.fillRect(0, 0, W, 320)
   x.fillStyle = k.lin(0, 820, 0, PH, [[0, 'rgba(13,12,11,0)'], [0.55, 'rgba(13,12,11,.82)'], [1, BG]]); x.fillRect(0, 820, W, PH - 820)
   k.grain(0.06)
@@ -77,24 +61,29 @@ function panel(k, Y, top, left, mid, right) {
   }
   cell(left, X + 34, 'left', C.ink); cell(right, X + BW - 34, 'right', C.soft)
   if (mid) {
-    const ms = k.fit(mid.big, `400 {s}px ${AF}`, 300, 130, 60); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(mid.big, W / 2, Y + (mid.small ? 112 : 128))
-    if (mid.small) k.txt(mid.small, W / 2, Y + 144, `700 20px ${BF}`, C.or, 'center')
+    const ms = k.fit(mid.big, `400 {s}px ${AF}`, 300, mid.small ? 104 : 130, 60); x.fillStyle = mid.color || C.or; x.textAlign = 'center'; x.fillText(mid.big, W / 2, Y + (mid.small ? 112 : 128))
+    if (mid.small) k.txt(mid.small, W / 2, Y + 144, `700 20px ${BF}`, mid.color || C.or, 'center')
   }
 }
 
+// Fila de números grandes con separadores finos; la puntuación en verde.
+// Debajo, una línea naranja con datos extra y una rayita.
 function row(k, list, extra) {
   const { x } = k
   const n = list.length
   if (!n) return
-  const cw = (W - 140) / n
-  k.layer('stats', [70, 1610, W - 140, extra ? 210 : 160], () => {
+  const cw = (W - 120) / n
+  k.layer('stats', [60, 1620, W - 120, extra ? 250 : 180], () => {
     list.forEach((s, i) => {
-      const cx = 70 + cw * i + cw / 2
-      if (i) { x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(70 + cw * i - 1, 1615, 2, 140) }
-      k.fit(s.v, `400 {s}px ${AF}`, cw - 30, 130, 60); x.fillStyle = s.k === 'rating' ? C.or : C.ink; x.textAlign = 'center'; x.fillText(s.v, cx, 1722)
-      k.fit(s.long.toUpperCase(), `800 {s}px ${BF}`, cw - 20, 28, 16); x.fillStyle = C.mute; x.fillText(s.long.toUpperCase(), cx, 1760)
+      const cx = 60 + cw * i + cw / 2
+      if (i) { x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(60 + cw * i - 1, 1630, 2, 150) }
+      k.fit(s.v, `400 {s}px ${AF}`, cw - 36, 150, 70); x.fillStyle = s.k === 'rating' ? GREEN : C.ink; x.textAlign = 'center'; x.fillText(s.v, cx, 1742)
+      k.fit(s.long.toUpperCase(), `800 {s}px ${BF}`, cw - 24, 30, 16); x.fillStyle = 'rgba(244,243,239,.55)'; x.fillText(s.long.toUpperCase(), cx, 1782)
     })
-    if (extra) { k.fit(extra, `700 {s}px ${BF}`, W - 160, 32, 20); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra, W / 2, 1812) }
+    if (extra) {
+      k.fit(extra, `600 {s}px ${BF}`, W - 140, 34, 20); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra, W / 2, 1830)
+      x.fillRect(W / 2 - 60, 1848, 120, 5)
+    }
   })
 }
 
@@ -107,7 +96,7 @@ export function last(k) {
   const r = k.ratingChosen
   const list = [r, ...k.without(k.chosen, ['rating'])].filter(Boolean)
   row(k, list.slice(0, 4), small(list.slice(4, 7)))
-  k.mark(W / 2, 1850, 120)
+  k.mark(W / 2, 1866, 100)
 }
 
 export function year(k) {
@@ -117,8 +106,8 @@ export function year(k) {
   const [a, b] = rest
   panel(k, 1400, `Temporada ${k.year}${k.P.club ? ` · ${k.P.club}` : ''}`,
     a && { big: a.v, small: a.long.toUpperCase(), size: 74 },
-    r ? { big: r.v, small: 'PUNTUACIÓN PROM.' } : null,
+    r ? { big: r.v, small: 'PUNTUACIÓN PROM.', color: GREEN } : null,
     b && { big: b.v, small: b.long.toUpperCase(), size: 74 })
   row(k, rest.slice(2, 6), small(rest.slice(6, 7)))
-  k.mark(W / 2, 1850, 120)
+  k.mark(W / 2, 1866, 100)
 }
