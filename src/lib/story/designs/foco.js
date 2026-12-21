@@ -5,7 +5,6 @@ import { AF, BF, C, H, W } from '../kit'
 // enorme, el marcador en una caja con sombra naranja y una fila de
 // cuatro números grandes con separadores.
 
-const GREEN = '#3ecf7a' // la puntuación
 const SK = -0.12 // inclinación de los textos "itálicos"
 
 function slanted(k, t, X, Y, font, color, align = 'left', stroke) {
@@ -66,8 +65,9 @@ function panel(k, Y, top, left, mid, right) {
   }
 }
 
-// Fila de números grandes con separadores finos; la puntuación en verde.
-// Debajo, una línea naranja con datos extra y una rayita.
+// Fila de números en itálica, sin separadores: la puntuación en naranja,
+// el rótulo chico debajo. Abajo, los datos extra en mayúsculas naranjas
+// y una rayita.
 function row(k, list, extra) {
   const { x } = k
   const n = list.length
@@ -76,13 +76,13 @@ function row(k, list, extra) {
   k.layer('stats', [60, 1620, W - 120, extra ? 250 : 180], () => {
     list.forEach((s, i) => {
       const cx = 60 + cw * i + cw / 2
-      if (i) { x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(60 + cw * i - 1, 1630, 2, 150) }
-      k.fit(s.v, `400 {s}px ${AF}`, cw - 36, 150, 70); x.fillStyle = s.k === 'rating' ? GREEN : C.ink; x.textAlign = 'center'; x.fillText(s.v, cx, 1742)
-      k.fit(s.long.toUpperCase(), `800 {s}px ${BF}`, cw - 24, 30, 16); x.fillStyle = 'rgba(244,243,239,.55)'; x.fillText(s.long.toUpperCase(), cx, 1782)
+      const vs = k.fit(s.v, `400 {s}px ${AF}`, cw - 40, 140, 70)
+      slanted(k, s.v, cx, 1738, `400 ${vs}px ${AF}`, s.k === 'rating' ? C.or : C.ink, 'center')
+      k.fit(s.long.toUpperCase(), `700 {s}px ${BF}`, cw - 24, 24, 14); x.fillStyle = 'rgba(244,243,239,.6)'; x.textAlign = 'center'; x.fillText(s.long.toUpperCase(), cx, 1778)
     })
     if (extra) {
-      k.fit(extra, `600 {s}px ${BF}`, W - 140, 34, 20); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra, W / 2, 1830)
-      x.fillRect(W / 2 - 60, 1848, 120, 5)
+      k.fit(extra.toUpperCase(), `800 {s}px ${BF}`, W - 160, 26, 16); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra.toUpperCase(), W / 2, 1830)
+      x.fillRect(W / 2 - 60, 1850, 120, 4)
     }
   })
 }
@@ -106,7 +106,7 @@ export function year(k) {
   const [a, b] = rest
   panel(k, 1400, `Temporada ${k.year}${k.P.club ? ` · ${k.P.club}` : ''}`,
     a && { big: a.v, small: a.long.toUpperCase(), size: 74 },
-    r ? { big: r.v, small: 'PUNTUACIÓN PROM.', color: GREEN } : null,
+    r ? { big: r.v, small: 'PUNTUACIÓN PROM.' } : null,
     b && { big: b.v, small: b.long.toUpperCase(), size: 74 })
   row(k, rest.slice(2, 6), small(rest.slice(6, 7)))
   k.mark(W / 2, 1866, 100)
