@@ -139,10 +139,13 @@ export function StoryModal({ player, club, data, onClose }) {
 
   const img = source === 'upload' ? imgs.upload : imgs.ficha
   const cut = source === 'upload' ? imgs.uploadCut : imgs.fichaCut
+  // La otra foto (si hay dos) va de fondo en el diseño Tablero.
+  const back = source === 'upload' ? imgs.ficha : imgs.upload
+  const backCut = source === 'upload' ? imgs.fichaCut : imgs.uploadCut
   const params = useMemo(() => ({
-    kind, data, img, cut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, silhouette: imgs.silhouette, wordmark: imgs.wordmark,
+    kind, data, img, cut, back, backCut, crest: imgs.crest, rivalCrest: imgs.rivalCrest, silhouette: imgs.silhouette, wordmark: imgs.wordmark,
     px: pan.x, py: pan.y, zoom: zoom / 100, stats: statKeys[kind],
-  }), [kind, data, img, cut, imgs.crest, imgs.rivalCrest, imgs.silhouette, imgs.wordmark, pan, zoom, statKeys])
+  }), [kind, data, img, cut, back, backCut, imgs.crest, imgs.rivalCrest, imgs.silhouette, imgs.wordmark, pan, zoom, statKeys])
 
   const layerKey = `${design}-${kind}`
   const layers = layersBy[layerKey]
