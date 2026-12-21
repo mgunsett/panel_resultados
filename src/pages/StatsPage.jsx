@@ -228,7 +228,7 @@ export default function StatsPage() {
             )}
             {rep === 'ult' && (
               <div className="why">Ordenar:
-                {[['rating', 'Rating'], ['minutos', 'Minutos'], ['name', 'Nombre']].map(([k, l]) => <button type="button" key={k} aria-pressed={lsort === k} onClick={() => setLsort(k)}>{l}</button>)}
+                {[['rating', 'Puntuación'], ['minutos', 'Minutos'], ['name', 'Nombre']].map(([k, l]) => <button type="button" key={k} aria-pressed={lsort === k} onClick={() => setLsort(k)}>{l}</button>)}
               </div>
             )}
             {rep === 'part' && <p className="why">El Excel lleva todos los renglones, no solo esta página.</p>}
@@ -239,7 +239,7 @@ export default function StatsPage() {
 
             {rep === 'ult' && (lastList.length ? (
               <div className="tw"><table className="tl">
-                <thead><tr><th>Jugador</th><th>Fecha</th><th>Partido</th><th className="n">Min</th><th className="n">Rating</th><th className="n">G</th><th className="n">A</th><th className="n">Tiros</th><th className="n">% pases</th><th className="n">Duelos</th></tr></thead>
+                <thead><tr><th>Jugador</th><th>Fecha</th><th>Partido</th><th className="n">Min</th><th className="n">Punt.</th><th className="n">G</th><th className="n">A</th><th className="n">Tiros</th><th className="n">% pases</th><th className="n">Duelos</th></tr></thead>
                 <tbody>{lastList.map((m) => {
                   const p = players.find((x) => x.slug === m.slug)
                   const club = clubs.find((c) => c.id === m.clubId)
@@ -262,7 +262,7 @@ export default function StatsPage() {
             {rep === 'part' && (matchList.length ? (
               <>
                 <div className="tw"><table className="tl">
-                  <thead><tr><th>Fecha</th><th>Jugador</th><th>Partido</th><th>Competición</th><th className="n">Min</th><th className="n">Rating</th><th className="n">G</th><th className="n">A</th></tr></thead>
+                  <thead><tr><th>Fecha</th><th>Jugador</th><th>Partido</th><th>Competición</th><th className="n">Min</th><th className="n">Punt.</th><th className="n">G</th><th className="n">A</th></tr></thead>
                   <tbody>{matchList.slice((pg - 1) * PER_PAGE, pg * PER_PAGE).map((m, i) => (
                     <tr key={`${m.slug}-${m.fixtureId || i}`}>
                       <td>{shortDate(m.fecha)}</td>

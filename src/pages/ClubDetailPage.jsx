@@ -110,7 +110,7 @@ export default function ClubDetailPage() {
     ['Goles', season.goles, 'de sus jugadores'],
     ['Asistencias', season.asistencias, 'de sus jugadores'],
     ['Minutos', own.length ? fmtInt(own.reduce((a, r) => a + (Number(season.bySlug[r.player.slug]?.minutos) || 0), 0)) : null, 'sumados'],
-    ['Rating', season.rating ? season.rating.toFixed(2) : null, 'promedio por minutos'],
+    ['Puntuación', season.rating ? season.rating.toFixed(2) : null, 'promedio por minutos'],
   ]
 
   return (
@@ -182,7 +182,7 @@ export default function ClubDetailPage() {
               <header><h2 className="t">Jugadores</h2><span className="hint">Tocá uno para abrir su ficha</span></header>
               <div style={{ overflowX: 'auto' }}>
                 <table className="pt">
-                  <thead><tr><th>Jugador</th><th>PJ</th><th className="hm">Min</th><th>G</th><th>A</th><th>Rating</th></tr></thead>
+                  <thead><tr><th>Jugador</th><th>PJ</th><th className="hm">Min</th><th>G</th><th>A</th><th>Puntuación</th></tr></thead>
                   <tbody>{own.map(({ player: p, stats }) => {
                     const s = season.bySlug[p.slug]
                     const rat = Number(s?.rating) || 0
