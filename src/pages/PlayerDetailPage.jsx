@@ -75,23 +75,28 @@ function diffTag(a, b, dec = 1, unit = '') {
   return { t: `${d > 0 ? '▲ +' : '▼ −'}${v}${unit}`, c: d > 0 ? 'var(--ok)' : 'var(--bad)' }
 }
 
-// Puntuación destacada: el número grande con el color de su nivel y
-// una regla de 5 a 10 que marca dónde cae, con el mismo borde duro y la
-// sombra de color del resto del panel.
-function ScoreBand({ value, dec = 1, label, sub, compact }) {
+// Puntuación destacada (0 a 10): el número grande con el color de su
+// nivel y una barra de 10 bloques que se llena hasta ese valor.
+const level = (v) => (num(v) === null ? '' : v >= 7 ? 'Muy buen nivel' : v >= 6.5 ? 'Buen nivel' : 'Por debajo')
+function Score({ value, dec = 1, label, sub }) {
   const v = num(value)
   const col = tier(v)
-  const pos = v === null ? null : ((Math.max(5, Math.min(10, v)) - 5) / 5) * 100
+  const p = v === null ? 0 : Math.max(0, Math.min(10, v)) / 10
   return (
-    <div className={`pband${compact ? ' cp' : ''}`} style={{ '--c': col }}>
-      <div className="pv">
-        <span>{label}</span>
-        <b>{fmtP(v, dec)}</b>
-        {sub && <small style={{ color: sub.c }}>{sub.t}</small>}
+    <div className="scs" style={{ '--c': col }}>
+      <div className="top">
+        <b>{fmtP(v, dec)}<i>/10</i></b>
+        <div className="sct">
+          <span>{label}</span>
+          {v !== null && <em style={{ color: col }}>{level(v)}</em>}
+          {sub && <small style={{ color: sub.c }}>{sub.t}</small>}
+        </div>
       </div>
-      <div className="psc" aria-hidden="true">
-        <div className="trk"><i className="z1" /><i className="z2" /><i className="z3" />{pos !== null && <em style={{ left: `${pos}%` }} />}</div>
-        <div className="ticks">{[5, 6, 7, 8, 9, 10].map((t) => <span key={t}>{t}</span>)}</div>
+      <div className="segs" role="img" aria-label={`${label} ${fmtP(v, dec)} sobre 10`}>
+        {Array.from({ length: 10 }, (_, k) => {
+          const f = Math.max(0, Math.min(1, p * 10 - k))
+          return <i key={k} style={{ background: f >= 1 ? col : f > 0 ? `linear-gradient(90deg, ${col} ${f * 100}%, #2f2c29 ${f * 100}%)` : undefined }} />
+        })}
       </div>
     </div>
   )
@@ -107,7 +112,7 @@ function SeasonBox({ season, prev, year, feed, spark }) {
   const kpis = [['Partidos', 'partidos'], ['Minutos', 'minutos', true], ['Titular', 'titular'], ['Goles', 'goles'], ['Asistencias', 'asistencias']]
   return (
     <div className="sbx">
-      <ScoreBand value={season?.rating} dec={2} label="Puntuación promedio" sub={d && { t: `${d.t} vs ${year - 1}`, c: d.c }} />
+      <Score value={season?.rating} dec={2} label="Puntuación promedio" sub={d && { t: `${d.t} vs ${year - 1}`, c: d.c }} />
       <div className="sgrid">
         {kpis.map(([k, key, big]) => {
           const dd = delta(season[key], prev?.[key], year - 1)
@@ -207,20 +212,16 @@ function LastMatch({ match, before, club, isDT }) {
   const pp = cellValue(match, pctPases)
   const bp = before ? cellValue(before, pctPases) : null
   const dr = before && diffTag(match.rating, before.rating)
-  const cells = [['Goles', 'goles'], ['Asist.', 'asistencias'], ['Tiros', 'tiros'], ['Al arco', 'tirosArco'], ['Pases', 'pases'], ['% pases', null, pp, bp, '%'], ['Quites', 'quites'], ['Duelos G', 'duelosG']]
+  const cells = [['Minutos', 'minutos', null, null, "'"], ['Goles', 'goles'], ['Asist.', 'asistencias'], ['Tiros', 'tiros'], ['Pases', 'pases'], ['% pases', null, pp, bp, '%'], ['Quites', 'quites'], ['Duelos G', 'duelosG']]
   return (
     <div className="lm">
-      <div className="meta">{[shortDate(match.fecha), String(match.fecha || '').slice(0, 4), match.competicion].filter(Boolean).join(' · ')}</div>
+      <div className="meta">{[shortDate(match.fecha), String(match.fecha || '').slice(0, 4), match.competicion, !isDT && match.jugo && (match.titular === '1' ? 'Titular' : 'Suplente'), match.posicion].filter(Boolean).join(' · ')}</div>
       <div className="sc">{home ? us : them}<div><b>{home ? match.gf : match.gc}–{home ? match.gc : match.gf}</b><small>Final</small></div>{home ? them : us}</div>
       {isDT ? null : match.sinDatos ? <p className="note">No hay estadísticas por jugador publicadas para este partido.</p>
         : match.jugo === false ? <p className="note">No sumó minutos en este partido.</p> : (
           <>
             <div className="lh">
-              <ScoreBand compact value={match.rating} label="Puntuación del partido" sub={dr && { t: `${dr.t} vs el anterior`, c: dr.c }} />
-              <div className="lmin">
-                <span>Minutos</span><b>{dash(match.minutos)}{num(match.minutos) !== null && "'"}</b>
-                <small>{match.titular === '1' ? 'Titular' : 'Suplente'}{match.posicion ? ` · ${match.posicion}` : ''}</small>
-              </div>
+              <Score value={match.rating} label="Puntuación del partido" sub={dr && { t: `${dr.t} vs el anterior`, c: dr.c }} />
             </div>
             {before && <p className="vsprev">Las flechas comparan con su partido anterior: {before.condicion === 'V' ? 'en' : 'vs'} {before.rival}, {shortDate(before.fecha)}.</p>}
             <div className="mini">
