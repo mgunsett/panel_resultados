@@ -15,11 +15,12 @@ import * as marcador from './story/designs/marcador'
 import * as collage from './story/designs/collage'
 import * as bandas from './story/designs/bandas'
 import * as tablero from './story/designs/tablero'
+import * as foco from './story/designs/foco'
 
 export { W, H } from './story/kit'
 
 // Marcador, Collage y Bandas quedan en el código pero ya no se ofrecen.
-const BY_ID = { tablero, estadio, doble, carta, marcador, collage, bandas }
+const BY_ID = { foco, tablero, estadio, doble, carta, marcador, collage, bandas }
 
 // `fits`: cuántos de los datos elegidos entran en cada versión. Se usan
 // los primeros, en el orden que los marcó el jugador; con `hero`, el
@@ -29,6 +30,7 @@ export const DESIGNS = [
   { id: 'doble', name: 'Doble', fits: { last: { n: 3, hero: true }, year: { n: 5 } } },
   { id: 'estadio', name: 'Estadio', fits: { last: { n: 2, hero: true }, year: { n: 4 } } },
   { id: 'carta', name: 'Carta', fits: { last: { n: 6, hero: true }, year: { n: 6, hero: true } } },
+  { id: 'foco', name: 'Foco', fits: { last: { n: 6, hero: true }, year: { n: 7, hero: true } } },
 ]
 
 // Cuáles de los datos elegidos (claves, en orden) se ven en un diseño.
