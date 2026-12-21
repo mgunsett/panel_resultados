@@ -2,7 +2,7 @@ import { AF, BF, C, H, W, rng } from '../kit'
 
 // ─── 3 · CARTA ───────────────────────────────────────────────────
 // Carta de colección premium: silueta con corona y punta, relleno de
-// facetas naranjas y negras, borde dorado, rating y posición arriba a
+// facetas naranjas y negras, borde dorado, puntuación y posición arriba a
 // la izquierda, el jugador saliendo por arriba y seis atributos.
 
 const GOLD = '#ffd28a'
@@ -62,10 +62,14 @@ function border(k) {
   x.save(); shape(x, 22); x.lineWidth = 2; x.strokeStyle = 'rgba(255,210,138,.55)'; x.stroke(); x.restore()
 }
 
+// En la carta la puntuación va de 1 a 100, como en las cartas de juego:
+// 7,8 → 78.
+const to100 = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? String(Math.max(1, Math.min(100, Math.round(n * 10)))) : v }
+
 function card(k, big, bigLab, attrs) {
   const { x } = k
   // Jugador: dentro de la carta y saliendo por arriba.
-  const pr = k.personRect(575, T0 - 30, 820)
+  const pr = k.personRect(W / 2, T0 - 30, 820, R0 - L0 - 60)
   if (pr) {
     x.save(); shape(x, 0); x.clip(); clipAbove(x); k.drawMain(pr, 40)
     x.fillStyle = k.lin(0, 820, 0, 1060, [[0, 'rgba(27,16,6,0)'], [1, 'rgba(27,16,6,.98)']]); x.fillRect(L0, 820, R0 - L0, 250)
@@ -81,7 +85,7 @@ function card(k, big, bigLab, attrs) {
     x.restore()
     border(k)
   }
-  // Rating, posición y escudo.
+  // Puntuación, posición y escudo.
   if (big) {
     k.layer('hero', [145, 352, 220, 180], () => {
       k.shadow('rgba(0,0,0,.6)', 16)
@@ -123,11 +127,11 @@ export function last(k) {
   const m = k.match
   const r = k.ratingChosen
   base(k, 'ÚLTIMO PARTIDO', `${m.home} ${m.hs}–${m.as} ${m.away}  ·  ${m.date}`)
-  card(k, r?.v, r ? 'RATING' : '', k.without(k.chosen, ['rating']))
+  card(k, r && to100(r.v), r ? 'PUNTUACIÓN' : '', k.without(k.chosen, ['rating']))
 }
 
 export function year(k) {
   const r = k.ratingChosen
   base(k, `REWIND ${k.year}`, `${k.P.club ? `${k.P.club} · ` : ''}toda la temporada`)
-  card(k, r?.v, r ? 'RATING PROM.' : '', k.without(k.chosen, ['rating']))
+  card(k, r && to100(r.v), r ? 'PROMEDIO' : '', k.without(k.chosen, ['rating']))
 }

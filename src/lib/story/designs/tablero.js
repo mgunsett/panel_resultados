@@ -142,7 +142,8 @@ function draw(k, ghost, kicker, isYear) {
   if (k.hasCut) { k.blurredIn(r, F.x, F.y, F.w, F.h, 12); x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(F.x, F.y, F.w, F.h) }
   x.fillStyle = k.lin(0, F.y + F.h - 260, 0, F.y + F.h, [[0, 'rgba(0,0,0,0)'], [1, rgba(dark, 0.75)]]); x.fillRect(F.x, F.y + F.h - 260, F.w, 260)
   x.restore()
-  const pr = k.personRect(W / 2, F.y - 110, F.h + 60, F.w * 0.9)
+  // Los pies apoyados en el borde de abajo del recuadro.
+  const pr = k.personRect(W / 2, F.y - 110, F.h + 130, F.w * 0.9)
   if (pr && k.mainCut) {
     // Brillo detrás y el jugador por delante del borde de arriba.
     const glow = x.createRadialGradient(W / 2, F.y + 140, 20, W / 2, F.y + 140, 420)

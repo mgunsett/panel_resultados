@@ -208,11 +208,13 @@ export function createKit(x, data, opts) {
     if (!hasCut) return null
     const b = personBox(cut)
     // Con maxW, un jugador muy ancho (brazos abiertos, en carrera) se achica.
-    if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) h *= maxW / pw }
+    // Los pies quedan siempre en `top + h`: el jugador apoyado, nunca
+    // flotando, aunque se achique por ancho o con el zoom.
+    if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) { const h0 = h; h *= maxW / pw; top += h0 - h } }
     const ph = h * zoom
     const rh = ph / b.h; const rw = (rh * img.width) / img.height
-    // Agranda o achica desde el medio del jugador, no desde la cabeza.
-    const y = top + (h - ph) / 2 + py - b.y * rh
+    // Agranda o achica desde los pies.
+    const y = top + (h - ph) + py - b.y * rh
     return { x: cx + px - (b.x + b.w / 2) * rw, y, w: rw, h: rh }
   }
   const drawImg = (r, clip) => { if (!r) return; x.save(); if (clip) { x.beginPath(); clip(); x.clip() } x.drawImage(img, r.x, r.y, r.w, r.h); x.restore() }
