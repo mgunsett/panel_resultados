@@ -75,38 +75,62 @@ function diffTag(a, b, dec = 1, unit = '') {
   return { t: `${d > 0 ? '▲ +' : '▼ −'}${v}${unit}`, c: d > 0 ? 'var(--ok)' : 'var(--bad)' }
 }
 
-// Anillo de puntuación (0 a 10).
-function Ring({ value, size = 180, dec = 1, label = 'Puntuación', sub }) {
+// Puntuación destacada: el número grande con el color de su nivel y
+// una regla de 5 a 10 que marca dónde cae, con el mismo borde duro y la
+// sombra de color del resto del panel.
+function ScoreBand({ value, dec = 1, label, sub, compact }) {
   const v = num(value)
-  const r = 42; const c = 2 * Math.PI * r
   const col = tier(v)
+  const pos = v === null ? null : ((Math.max(5, Math.min(10, v)) - 5) / 5) * 100
   return (
-    <div className="ring" style={{ width: size }}>
-      <svg viewBox="0 0 100 100" width={size} height={size} role="img" aria-label={`${label} ${fmtP(v, dec)} sobre 10`}>
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#2f2c29" strokeWidth="7" />
-        {v !== null && <circle className="arc" cx="50" cy="50" r={r} fill="none" stroke={col} strokeWidth="7" strokeLinecap="round"
-          strokeDasharray={`${(Math.max(0, Math.min(10, v)) / 10) * c} ${c}`} transform="rotate(-90 50 50)" style={{ filter: `drop-shadow(0 0 6px ${col})` }} />}
-      </svg>
-      <div className="rv0"><b style={{ fontSize: size * 0.27 }}>{fmtP(v, dec)}</b><span>{label}</span></div>
-      {sub && <small className="rsub" style={{ color: sub.c }}>{sub.t}</small>}
+    <div className={`pband${compact ? ' cp' : ''}`} style={{ '--c': col }}>
+      <div className="pv">
+        <span>{label}</span>
+        <b>{fmtP(v, dec)}</b>
+        {sub && <small style={{ color: sub.c }}>{sub.t}</small>}
+      </div>
+      <div className="psc" aria-hidden="true">
+        <div className="trk"><i className="z1" /><i className="z2" /><i className="z3" />{pos !== null && <em style={{ left: `${pos}%` }} />}</div>
+        <div className="ticks">{[5, 6, 7, 8, 9, 10].map((t) => <span key={t}>{t}</span>)}</div>
+      </div>
     </div>
   )
 }
 
-// Puntuación de la temporada: anillo grande y tres datos para leerla.
-function SeasonScore({ season, prev, year, feed }) {
+// Temporada en un solo recuadro: la puntuación arriba, los números clave
+// contra el año anterior y el mejor partido.
+function SeasonBox({ season, prev, year, feed, spark }) {
   const rated = feed.filter((m) => m.jugo && num(m.rating) !== null)
   const best = [...rated].sort((a, b) => Number(b.rating) - Number(a.rating))[0]
   const good = rated.filter((m) => Number(m.rating) >= 7).length
   const d = diffTag(season?.rating, prev?.rating, 2)
+  const kpis = [['Partidos', 'partidos'], ['Minutos', 'minutos', true], ['Titular', 'titular'], ['Goles', 'goles'], ['Asistencias', 'asistencias']]
   return (
-    <div className="ssc">
-      <Ring value={season?.rating} dec={2} size={160} label="Promedio" sub={d && { t: `${d.t} vs ${year - 1}`, c: d.c }} />
-      <ul>
-        {best && <li><span>Mejor partido</span><b style={{ color: tier(Number(best.rating)) }}>{fmtP(best.rating)}</b><small>{best.condicion === 'V' ? 'en' : 'vs'} {best.rival} · {shortDate(best.fecha)}</small></li>}
-        {rated.length > 0 && <li><span>Partidos con 7 o más</span><b>{good}<em> de {rated.length}</em></b><small>Un 7 ya es un muy buen partido</small></li>}
-        <li className="scale"><span>Escala de 0 a 10</span><div><i style={{ background: 'var(--bad)' }} />Menos de 6,5<i style={{ background: 'var(--or)' }} />6,5 a 6,9<i style={{ background: 'var(--ok)' }} />7 o más</div></li>
-      </ul>
+    <div className="sbx">
+      <ScoreBand value={season?.rating} dec={2} label="Puntuación promedio" sub={d && { t: `${d.t} vs ${year - 1}`, c: d.c }} />
+      <div className="sgrid">
+        {kpis.map(([k, key, big]) => {
+          const dd = delta(season[key], prev?.[key], year - 1)
+          const v = num(season[key])
+          return (
+            <div key={k}>
+              <span>{k}</span>
+              <b>{v === null ? '—' : big ? fmtInt(v) : v}</b>
+              <small style={{ color: dd ? dd.c : 'var(--mute)' }}>{dd ? dd.t : `Sin dato de ${year - 1}`}</small>
+              {spark(key)}
+            </div>
+          )
+        })}
+        <div>
+          <span>Con 7 o más</span>
+          <b>{good}<em> de {rated.length}</em></b>
+          <small>partidos con puntuación</small>
+        </div>
+      </div>
+      {best && (
+        <div className="best"><span>Mejor partido</span><b style={{ color: tier(Number(best.rating)) }}>{fmtP(best.rating)}</b>
+          <small>{best.condicion === 'V' ? 'en' : 'vs'} {best.rival} · {best.gf}-{best.gc} · {shortDate(best.fecha)}</small></div>
+      )}
     </div>
   )
 }
@@ -192,13 +216,13 @@ function LastMatch({ match, before, club, isDT }) {
         : match.jugo === false ? <p className="note">No sumó minutos en este partido.</p> : (
           <>
             <div className="lh">
-              <Ring value={match.rating} size={132} label="Puntuación" sub={dr && { t: `${dr.t} vs anterior`, c: dr.c }} />
+              <ScoreBand compact value={match.rating} label="Puntuación del partido" sub={dr && { t: `${dr.t} vs el anterior`, c: dr.c }} />
               <div className="lmin">
                 <span>Minutos</span><b>{dash(match.minutos)}{num(match.minutos) !== null && "'"}</b>
                 <small>{match.titular === '1' ? 'Titular' : 'Suplente'}{match.posicion ? ` · ${match.posicion}` : ''}</small>
-                {before && <p>Las flechas comparan con su partido anterior: {before.condicion === 'V' ? 'en' : 'vs'} {before.rival}, {shortDate(before.fecha)}.</p>}
               </div>
             </div>
+            {before && <p className="vsprev">Las flechas comparan con su partido anterior: {before.condicion === 'V' ? 'en' : 'vs'} {before.rival}, {shortDate(before.fecha)}.</p>}
             <div className="mini">
               {cells.map(([k, key, v0, w0, u = '']) => {
                 const v = key ? num(match[key]) : v0
@@ -461,25 +485,11 @@ export default function PlayerDetailPage() {
             <div className="empty">Todavía no hay totales de {year}. Se cargan solos en la próxima sincronización.</div>
           ) : (
             <div className="bento">
-              <div className="s12 kt rv">
-                {[['Partidos', 'partidos'], ['Minutos', 'minutos', 0, true], ['Goles', 'goles'], ['Asistencias', 'asistencias'], ['Titular', 'titular']].map(([k, key, dec = 0, big]) => {
-                  const d = delta(season[key], prev?.[key], year - 1, dec)
-                  const v = num(season[key])
-                  return (
-                    <div key={k}>
-                      <span>{k}</span>
-                      <b>{v === null ? '—' : big ? fmtInt(v) : dec ? v.toFixed(dec) : v}</b>
-                      <small style={{ color: d ? d.c : 'var(--mute)' }}>{d ? d.t : `Sin dato de ${year - 1}`}</small>
-                      {spark(key)}
-                    </div>
-                  )
-                })}
+              <div className="s5 box rv fl half">
+                <div className="bh"><div><h2 className="t">Estadísticas</h2><p>Temporada {year}{prev ? `, comparada con ${year - 1}` : ''}</p></div></div>
+                <SeasonBox season={season} prev={prev} year={year} feed={feed} spark={spark} />
               </div>
-              <div className="s5 box rv">
-                <div className="bh"><div><h2 className="t">Puntuación {year}</h2><p>Su promedio en la temporada</p></div></div>
-                <SeasonScore season={season} prev={prev} year={year} feed={feed} />
-              </div>
-              <div className="s7 box rv">
+              <div className="s7 box rv fl half">
                 <div className="bh"><h2 className="t">Último partido</h2>{!readOnly && stats.last?.source === 'api' && <span className="tag s-auto">Automático</span>}</div>
                 <LastMatch match={last} before={prevPlayed(stats, last)} club={club} isDT={isDT} />
               </div>
