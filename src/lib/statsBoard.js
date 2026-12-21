@@ -63,7 +63,7 @@ const DUEL_PCT = { key: 'duelosPct', label: 'Duelos ganados (%)', short: '% duel
 export const TABLE_GROUPS = [
   {
     id: 'general', label: 'General', sortKey: 'minutos',
-    columns: [col('partidos', 'PJ'), col('titular', 'Tit.'), col('minutos', 'Min'), col('rating', 'Rating'),
+    columns: [col('partidos', 'PJ'), col('titular', 'Tit.'), col('minutos', 'Min'), col('rating', 'Puntuación'),
       col('goles', 'Goles', { rate: true }), col('asistencias', 'Asist.', { rate: true }), { ...GA, rate: true }, col('precisionPases', '% pases')],
   },
   {
@@ -101,7 +101,7 @@ export function tableColumns(groupId, p90) {
 // `minMinutes`: el rating promedio sólo cuenta con minutos suficientes,
 // si no lidera alguien que jugó 20 minutos.
 export function leaderMetrics(p90) {
-  const rating = { key: 'rating', title: 'Rating promedio', unit: 'promedio', kind: 'rating', minMinutes: true }
+  const rating = { key: 'rating', title: 'Puntuación promedio', unit: 'promedio', kind: 'rating', minMinutes: true }
   const m = (key, title) => ({ key, title, unit: p90 ? "cada 90'" : 'total', kind: p90 ? 'rating' : 'num', rate: true })
   return p90
     ? [m('goles', 'Goles'), m('asistencias', 'Asistencias'), { ...m('ga', 'Goles + asistencias'), get: GA.get }, rating, m('pasesClave', 'Pases clave'), m('quites', 'Quites')]

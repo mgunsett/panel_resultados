@@ -117,7 +117,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
             ['Minutos', dash(s.minutos, fmtInt), num(s.minutos) && num(s.partidos) ? `${Math.round(s.minutos / s.partidos)}' por partido` : ''],
             ['Goles', dash(s.goles), `${p90('goles')} cada 90'`, true],
             ['Asistencias', dash(s.asistencias), `${p90('asistencias')} cada 90'`, true],
-            ['Rating', dash(s.rating, (x) => Number(x).toFixed(2)), 'Promedio', true],
+            ['Puntuación', dash(s.rating, (x) => Number(x).toFixed(2)), 'Promedio', true],
             ['Precisión', dash(s.precisionPases, (x) => `${Math.round(x)}%`), 'De pases'],
           ].map(([k, v, sub, a]) => <div key={k}><span>{k}</span><b className={a ? 'a' : ''}>{v}</b><small>{sub}</small></div>)}
         </div>
@@ -137,7 +137,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
             <div><h2 className="t">Forma reciente</h2><span className="sub">Últimos {form.length} partidos de {club?.name || 'su club'}, del más viejo al más reciente</span></div>
             <div className="pills">
               <span className="tag"><b className="r-G">{cnt('G')} G</b>·<b className="r-E">{cnt('E')} E</b>·<b className="r-P">{cnt('P')} P</b></span>
-              {avg !== null && <span className="tag">Rating medio <b style={{ color: 'var(--or)' }}>{avg.toFixed(1)}</b></span>}
+              {avg !== null && <span className="tag">Puntuación media <b style={{ color: 'var(--or)' }}>{avg.toFixed(1)}</b></span>}
             </div>
           </div>
           <div className="form rv">
@@ -149,7 +149,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
                   <div className="d"><span>{shortDate(m.fecha)}</span>{i === form.length - 1 && <span style={{ color: 'var(--or)' }}>Último</span>}</div>
                   <div className={`sc r-${r}`}><em>{r}</em><b>{m.gf}-{m.gc}</b></div>
                   <div className="rv2">{rivalLabel(m)}</div>
-                  <div className="rt"><span>Rating</span><b style={rating >= 7.5 ? { color: 'var(--or)' } : undefined}>{rating !== null ? rating.toFixed(1) : m.jugo === false ? 'No jugó' : 'S/D'}</b></div>
+                  <div className="rt"><span>Puntuación</span><b style={rating >= 7.5 ? { color: 'var(--or)' } : undefined}>{rating !== null ? rating.toFixed(1) : m.jugo === false ? 'No jugó' : 'S/D'}</b></div>
                   <div className="bar"><i style={{ width: `${rating !== null ? Math.max(0, Math.min(100, ((rating - 5.5) / 3.5) * 100)) : 0}%` }} /></div>
                 </div>
               )

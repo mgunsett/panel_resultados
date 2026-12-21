@@ -16,7 +16,7 @@ import '../styles/pages/home.css'
 // rápida al costado (abajo en el celular). Todo sale de Firestore.
 
 const METRICS = [
-  { id: 'rating', label: 'Rating', fmt: (v) => Number(v).toFixed(2), floor: 6 },
+  { id: 'rating', label: 'Puntuación', fmt: (v) => Number(v).toFixed(2), floor: 6 },
   { id: 'goles', label: 'Goles', fmt: String, floor: 0 },
   { id: 'asistencias', label: 'Asist.', fmt: String, floor: 0 },
   { id: 'minutos', label: 'Minutos', fmt: (v) => Number(v).toLocaleString('es-AR'), floor: 0 },
@@ -25,7 +25,7 @@ const SORTS = [
   { id: 'partidos', label: 'PJ' },
   { id: 'goles', label: 'G' },
   { id: 'asistencias', label: 'A' },
-  { id: 'rating', label: 'RAT' },
+  { id: 'rating', label: 'PUNT.' },
 ]
 const FILTERS = [['todos', 'Todos'], ['ok', 'Al día'], ['rev', 'Para revisar']]
 const BADGE = { ...Object.fromEntries(Object.entries(MATCH_BADGES).map(([k, v]) => [k, v.label])) }
@@ -250,7 +250,7 @@ function Sheet({ row, onClose }) {
               <h3>{p.name}</h3>
               {s && (
                 <div className="mini">
-                  {[['PJ', dash(s.partidos)], ['Goles', dash(s.goles)], ['Asist.', dash(s.asistencias)], ['Rating', dash(s.rating, (v) => Number(v).toFixed(2))],
+                  {[['PJ', dash(s.partidos)], ['Goles', dash(s.goles)], ['Asist.', dash(s.asistencias)], ['Puntuación', dash(s.rating, (v) => Number(v).toFixed(2))],
                     ['Minutos', dash(s.minutos, (v) => Number(v).toLocaleString('es-AR'))], ['G+A', (Number(s.goles) || 0) + (Number(s.asistencias) || 0)]].map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
                 </div>
               )}
