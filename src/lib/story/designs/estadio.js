@@ -8,7 +8,12 @@ import { AF, BF, C, H, SF, W } from '../kit'
 function base(k, big, kicker) {
   const { x } = k
   x.fillStyle = C.bg; x.fillRect(0, 0, W, H)
-  const r = k.photo(0, 0, W, H)
+  // Con recorte: la cancha desenfocada de fondo y el jugador más chico,
+  // apoyado sobre los datos, para que el número de atrás se lea entero.
+  const cut = k.hasCut
+  const r = cut ? k.rectOf(0, 0, W, H) : k.photo(0, 0, W, H)
+  if (cut) { k.blurred(0, 0, W, H, 40); x.fillStyle = 'rgba(10,9,8,.35)'; x.fillRect(0, 0, W, H) }
+  const by = cut ? 1020 : 1160
   // Oscurecer: arriba para los textos, abajo para los números.
   x.fillStyle = 'rgba(10,9,8,.28)'; x.fillRect(0, 0, W, H)
   x.fillStyle = k.lin(0, 0, 0, 420, [[0, 'rgba(10,9,8,.75)'], [1, 'rgba(10,9,8,0)']]); x.fillRect(0, 0, W, 420)
@@ -16,15 +21,16 @@ function base(k, big, kicker) {
   x.fillStyle = 'rgba(10,9,8,.92)'; x.fillRect(0, 1600, W, H - 1600)
   // Número gigante, detrás del jugador.
   const sz = k.fit(big, `400 {s}px ${AF}`, W - 100, 760, 200); const bw = x.measureText(big).width
-  k.layer('hero', [W / 2 - bw / 2, 1160 - sz * 0.76, bw, sz * 0.78], () => {
+  k.layer('hero', [W / 2 - bw / 2, by - sz * 0.76, bw, sz * 0.78], () => {
     x.font = `400 ${sz}px ${AF}`; x.textAlign = 'center'
-    x.fillStyle = k.lin(0, 1160 - sz * 0.75, 0, 1160, [[0, '#ff9a24'], [1, C.orDeep]])
-    x.globalAlpha = 0.96; x.fillText(big, W / 2, 1160)
+    x.fillStyle = k.lin(0, by - sz * 0.75, 0, by, [[0, '#ff9a24'], [1, C.orDeep]])
+    x.globalAlpha = 0.96; x.fillText(big, W / 2, by)
   })
   // El jugador por delante (sin recorte, el número queda encima de la foto).
-  if (r && k.hasCut) {
-    k.drawCut(r, () => x.rect(0, 0, W, 1250))
-    x.fillStyle = k.lin(0, 1080, 0, 1250, [[0, 'rgba(10,9,8,0)'], [1, 'rgba(10,9,8,.6)']]); x.fillRect(0, 1080, W, 170)
+  if (cut) {
+    const pr = k.personRect(W / 2, 760, 860, 600)
+    x.save(); k.shadow('rgba(0,0,0,.5)', 40, 0, 14); k.drawMain(pr); x.restore()
+    x.fillStyle = k.lin(0, 1380, 0, 1620, [[0, 'rgba(10,9,8,0)'], [1, 'rgba(10,9,8,.92)']]); x.fillRect(0, 1380, W, 240)
   }
   k.grain(0.07)
   // Arriba: escudo y nombre.
@@ -73,7 +79,7 @@ function pair(k, list, extra) {
 export function last(k) {
   const m = k.match
   const r = k.ratingChosen
-  base(k, r ? r.v : `${m.hs}-${m.as}`, r ? 'RATING DEL PARTIDO' : 'ÚLTIMO PARTIDO')
+  base(k, r ? r.v : `${m.hs}-${m.as}`, r ? 'PUNTUACIÓN DEL PARTIDO' : 'ÚLTIMO PARTIDO')
   pair(k, k.without(k.chosen, ['rating']).slice(0, 2))
   const line = `${m.home} ${m.hs}–${m.as} ${m.away}`.toUpperCase()
   k.fit(line, `400 {s}px ${AF}`, W - 160, 50); k.x.fillStyle = C.ink; k.x.textAlign = 'center'; k.x.fillText(line, W / 2, 1630)

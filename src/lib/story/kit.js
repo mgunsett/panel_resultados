@@ -147,7 +147,7 @@ export function createKit(x, data, opts) {
   const { player: P, last: L, season: S } = data
   // Encuadre que elige el jugador: px/py corren la foto (en píxeles de la
   // historia) y zoom la agranda o achica (0,6 a 2).
-  const { img, cut, crest, rivalCrest, wordmark, silhouette, px = 0, py = 0, zoom = 1, kind = 'last', stats: statKeys, layers = {} } = opts
+  const { img, cut, back, backCut, crest, rivalCrest, wordmark, silhouette, px = 0, py = 0, zoom = 1, kind = 'last', stats: statKeys, layers = {} } = opts
   const fy = 0.3
 
   const fit = (t, font, max, size, min = 24) => {
@@ -208,11 +208,13 @@ export function createKit(x, data, opts) {
     if (!hasCut) return null
     const b = personBox(cut)
     // Con maxW, un jugador muy ancho (brazos abiertos, en carrera) se achica.
-    if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) h *= maxW / pw }
+    // Los pies quedan siempre en `top + h`: el jugador apoyado, nunca
+    // flotando, aunque se achique por ancho o con el zoom.
+    if (maxW) { const pw = (h / b.h) * b.w * (img.width / img.height); if (pw > maxW) { const h0 = h; h *= maxW / pw; top += h0 - h } }
     const ph = h * zoom
     const rh = ph / b.h; const rw = (rh * img.width) / img.height
-    // Agranda o achica desde el medio del jugador, no desde la cabeza.
-    const y = top + (h - ph) / 2 + py - b.y * rh
+    // Agranda o achica desde los pies.
+    const y = top + (h - ph) + py - b.y * rh
     return { x: cx + px - (b.x + b.w / 2) * rw, y, w: rw, h: rh }
   }
   const drawImg = (r, clip) => { if (!r) return; x.save(); if (clip) { x.beginPath(); clip(); x.clip() } x.drawImage(img, r.x, r.y, r.w, r.h); x.restore() }
@@ -233,6 +235,34 @@ export function createKit(x, data, opts) {
     const mid = document.createElement('canvas'); mid.width = sw * 4; mid.height = sh * 4
     const mx = mid.getContext('2d'); mx.imageSmoothingQuality = 'high'; mx.drawImage(small, 0, 0, mid.width, mid.height)
     x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(mid, dx, dy, dw, dh); x.restore()
+  }
+  // El mismo pedazo de foto que dibuja `r` (con su encuadre), desenfocado
+  // y recortado a la caja: el fondo de cancha detrás del jugador nítido.
+  const blurredIn = (r, dx, dy, dw, dh, amount = 14) => {
+    if (!img || !r) return
+    const sw = Math.max(4, Math.round(dw / amount)); const sh = Math.max(4, Math.round(dh / amount))
+    const small = document.createElement('canvas'); small.width = sw; small.height = sh
+    const s = sw / dw
+    small.getContext('2d').drawImage(img, (r.x - dx) * s, (r.y - dy) * s, r.w * s, r.h * s)
+    const mid = document.createElement('canvas'); mid.width = sw * 4; mid.height = sh * 4
+    const mx = mid.getContext('2d'); mx.imageSmoothingQuality = 'high'; mx.drawImage(small, 0, 0, mid.width, mid.height)
+    x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(mid, dx, dy, dw, dh); x.restore()
+  }
+  // Foto de fondo: la otra foto que tenga el jugador (la de la ficha si
+  // subió una, o la que subió), o la misma si no hay otra. Devuelve el
+  // jugador recortado y teñido de un color, para ir detrás de todo.
+  const backImg = back || img
+  const backCutImg = back ? backCut : cut
+  const backHasCut = Boolean(backImg && backCutImg && personBox(backCutImg))
+  const backTinted = (rgb) => {
+    if (!backHasCut) return null
+    const only = mainPerson(backCutImg).only
+    const c = document.createElement('canvas'); c.width = only.width; c.height = only.height
+    const cx = c.getContext('2d')
+    cx.drawImage(only, 0, 0)
+    cx.globalCompositeOperation = 'color'; cx.fillStyle = `rgb(${rgb.join(',')})`; cx.fillRect(0, 0, c.width, c.height)
+    cx.globalCompositeOperation = 'destination-in'; cx.drawImage(only, 0, 0)
+    return { canvas: c, box: personBox(backCutImg), ratio: backImg.width / backImg.height }
   }
   const grain = (alpha = 0.08, mode = 'overlay', area = [0, 0, W, H]) => {
     x.save(); x.globalAlpha = alpha; x.globalCompositeOperation = mode
@@ -307,7 +337,8 @@ export function createKit(x, data, opts) {
 
   return {
     x, P, L, S, year: S?.anio, fit, txt, track, spread, lin, shadow, noShadow,
-    photo, placeholder, rectOf: img ? rectOf : () => null, hasCut, personRect, drawImg, drawCut, drawMain, blurred, grain,
+    photo, placeholder, rectOf: img ? rectOf : () => null, hasCut, personRect, drawImg, drawCut, drawMain, blurred, blurredIn, grain,
+    back: backImg || null, backIsOther: Boolean(back), backTinted,
     fitImg, ourCrest, theirCrest, mark, initialsBadge,
     firstName, lastName, posShort, isGK, match, lastStats, yearStats, pick, without, img, cut,
     chosen, ratingChosen, layer, placed,

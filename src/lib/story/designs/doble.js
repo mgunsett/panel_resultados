@@ -131,7 +131,7 @@ function nameBlock(k, line) {
 export function last(k) {
   const m = k.match
   const r = k.ratingChosen
-  base(k, r ? r.v : `${m.hs}-${m.as}`, 'ÚLTIMO PARTIDO', r ? 'RATING DEL PARTIDO' : 'RESULTADO')
+  base(k, r ? r.v : `${m.hs}-${m.as}`, 'ÚLTIMO PARTIDO', r ? 'PUNTUACIÓN DEL PARTIDO' : 'RESULTADO')
   row(k, k.without(k.chosen, ['rating']).slice(0, 3))
   nameBlock(k, [`${m.home} ${m.hs}–${m.as} ${m.away}`, m.date].filter(Boolean).join('  ·  ').toUpperCase())
 }

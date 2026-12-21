@@ -30,7 +30,7 @@ const count = (k, val, one, many, s, l1, lN, name) => n(val) !== null && {
 export function lastOptions(L) {
   if (!L) return []
   return [
-    n(L.rating) !== null && { k: 'rating', v: dec(L.rating, 1), l: 'RATING', long: 'Rating', s: 'RAT', name: 'Rating' },
+    n(L.rating) !== null && { k: 'rating', v: dec(L.rating, 1), l: 'PUNTUACIÓN', long: 'Puntuación', s: 'PTS', name: 'Puntuación' },
     n(L.minutos) !== null && { k: 'min', v: `${L.minutos}'`, l: 'MIN', long: 'Minutos', s: 'MIN', name: 'Minutos jugados' },
     count('goles', n(L.goles) ?? 0, 'Gol', 'Goles', 'GOL', 'GOL', 'GOLES', 'Goles'),
     count('asist', n(L.asistencias) ?? 0, 'Asistencia', 'Asistencias', 'AST', 'ASIST.', 'ASIST.', 'Asistencias'),
@@ -52,7 +52,7 @@ export function yearOptions(S) {
   if (!S) return []
   return [
     count('pj', S.partidos, 'Partido', 'Partidos', 'PJ', 'PARTIDO', 'PARTIDOS', 'Partidos jugados'),
-    n(S.rating) !== null && { k: 'rating', v: dec(S.rating, 2), l: 'RATING', long: 'Rating prom.', s: 'RAT', name: 'Rating promedio' },
+    n(S.rating) !== null && { k: 'rating', v: dec(S.rating, 2), l: 'PUNTUACIÓN', long: 'Puntuación prom.', s: 'PTS', name: 'Puntuación promedio' },
     n(S.minutos) !== null && { k: 'min', v: miles(S.minutos), l: 'MIN', long: 'Minutos', s: 'MIN', name: 'Minutos jugados' },
     count('tit', S.titular, 'De titular', 'De titular', 'TIT', 'TITULAR', 'TITULAR', 'Partidos de titular'),
     count('goles', n(S.goles) ?? 0, 'Gol', 'Goles', 'GOL', 'GOL', 'GOLES', 'Goles'),

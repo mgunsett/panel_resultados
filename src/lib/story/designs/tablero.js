@@ -22,7 +22,7 @@ function box(k, X, Y, w, h, tone) {
   const { x } = k
   x.save()
   x.beginPath(); x.roundRect(X, Y, w, h, 30)
-  x.fillStyle = rgba(tone, 0.62); x.fill()
+  x.fillStyle = rgba(tone, 0.52); x.fill()
   x.lineWidth = 2; x.strokeStyle = 'rgba(255,255,255,.10)'; x.stroke()
   x.restore()
 }
@@ -57,19 +57,31 @@ function draw(k, ghost, kicker, isYear) {
   const tone = mix(club, [10, 12, 30], 0.55)
   const light = mix(club, [255, 255, 255], 0.35)
 
-  // Fondo: color del club, la foto muy apagada y "STATS" gigante.
+  // Fondo, como en las placas de LED: color del club, "STATS" y el año
+  // (o el resultado) en letras enormes oscuras, y detrás de la grilla
+  // otra foto del jugador, grande y teñida del color del club.
   x.fillStyle = rgba(dark, 1); x.fillRect(0, 0, W, H)
-  if (k.img) {
+  const g = x.createRadialGradient(W / 2, 640, 80, W / 2, 640, 1150)
+  g.addColorStop(0, rgba(club, 0.9)); g.addColorStop(1, rgba(dark, 0.4))
+  x.fillStyle = g; x.fillRect(0, 0, W, H)
+  x.save(); x.globalAlpha = 0.62; x.fillStyle = rgba(mix(club, [0, 0, 0], 0.72), 1); x.textAlign = 'center'
+  k.fit('STATS', `400 {s}px ${AF}`, W - 20, 560, 200); x.fillText('STATS', W / 2, 540)
+  k.fit(ghost, `400 {s}px ${AF}`, W - 20, 560, 200); x.fillText(ghost, W / 2, 1150)
+  x.restore()
+  const bt = k.backTinted(mix(club, [255, 255, 255], 0.1))
+  if (bt) {
+    // La foto de fondo, en primer plano de la cabeza al pecho si es la
+    // misma que la de adelante, de cuerpo entero si es otra.
+    const h = k.backIsOther ? 1500 : 2300
+    const rh = h / bt.box.h; const rw = rh * bt.ratio
+    const X = W / 2 - (bt.box.x + bt.box.w / 2) * rw; const Y = 110 - bt.box.y * rh
+    x.save(); x.globalAlpha = 0.42; x.globalCompositeOperation = 'luminosity'; x.drawImage(bt.canvas, X, Y, rw, rh); x.restore()
+    x.save(); x.globalAlpha = 0.28; x.drawImage(bt.canvas, X, Y, rw, rh); x.restore()
+  } else if (k.back) {
     x.save(); x.globalAlpha = 0.35; k.blurred(0, 0, W, H, 14); x.restore()
     x.save(); x.globalCompositeOperation = 'color'; x.fillStyle = rgba(club, 0.85); x.fillRect(0, 0, W, H); x.restore()
   }
-  const g = x.createRadialGradient(W / 2, 700, 100, W / 2, 700, 1100)
-  g.addColorStop(0, rgba(club, 0.45)); g.addColorStop(1, rgba(dark, 0.2))
-  x.fillStyle = g; x.fillRect(0, 0, W, H)
-  x.save(); x.globalAlpha = 0.16; x.fillStyle = rgba(mix(club, [0, 0, 0], 0.6), 1); x.textAlign = 'center'
-  k.fit('STATS', `400 {s}px ${AF}`, W + 80, 520, 200); x.fillText('STATS', W / 2, 520)
-  k.fit(ghost, `400 {s}px ${AF}`, W + 80, 520, 200); x.fillText(ghost, W / 2, 1000)
-  x.restore()
+  x.fillStyle = k.lin(0, 1250, 0, H, [[0, rgba(dark, 0)], [1, rgba(dark, 0.85)]]); x.fillRect(0, 1250, W, H - 1250)
   k.grain(0.07)
 
   // Arriba: nombre a la izquierda, posición y club a la derecha.
@@ -124,10 +136,14 @@ function draw(k, ghost, kicker, isYear) {
   x.save(); k.shadow('rgba(0,0,0,.5)', 40, 0, 16)
   x.beginPath(); x.roundRect(F.x, F.y, F.w, F.h, 30); x.fillStyle = rgba(dark, 1); x.fill(); x.restore()
   x.save(); x.beginPath(); x.roundRect(F.x, F.y, F.w, F.h, 30); x.clip()
-  const r = k.photo(F.x, F.y, F.w, F.h)
+  // Con recorte, la cancha detrás del jugador va desenfocada (como en las
+  // placas de LED) y así no compiten los compañeros ni los rivales.
+  const r = k.hasCut ? k.rectOf(F.x, F.y, F.w, F.h) : k.photo(F.x, F.y, F.w, F.h)
+  if (k.hasCut) { k.blurredIn(r, F.x, F.y, F.w, F.h, 12); x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(F.x, F.y, F.w, F.h) }
   x.fillStyle = k.lin(0, F.y + F.h - 260, 0, F.y + F.h, [[0, 'rgba(0,0,0,0)'], [1, rgba(dark, 0.75)]]); x.fillRect(F.x, F.y + F.h - 260, F.w, 260)
   x.restore()
-  const pr = k.personRect(W / 2, F.y - 110, F.h + 60, F.w * 0.9)
+  // Los pies apoyados en el borde de abajo del recuadro.
+  const pr = k.personRect(W / 2, F.y - 110, F.h + 130, F.w * 0.9)
   if (pr && k.mainCut) {
     // Brillo detrás y el jugador por delante del borde de arriba.
     const glow = x.createRadialGradient(W / 2, F.y + 140, 20, W / 2, F.y + 140, 420)
