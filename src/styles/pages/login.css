@@ -76,6 +76,26 @@
   .lg .door .ui{width:104px}
   .lg .ask h1{font-size:40px}
 }
+@media (min-width:721px){
+  /* Pantallas bajas (notebooks 1366×768, o el zoom del navegador al
+     100/90/80 %): todo escala con el alto para entrar sin scroll. */
+  .lg .wrap{padding-top:clamp(14px,3.5vh,56px);padding-bottom:clamp(12px,2.5vh,26px)}
+  .lg .brand{gap:clamp(4px,1vh,10px);margin-bottom:clamp(10px,2.6vh,40px)}
+  .lg .brand img{height:clamp(56px,min(12vw,13vh),132px)}
+  .lg .ask{gap:clamp(10px,2.2vh,18px)}
+  .lg .ask h1{font-size:clamp(40px,min(6vw,10vh),76px)}
+  .lg .door{min-height:clamp(210px,40vh,300px);padding:clamp(16px,2.8vh,22px)}
+  .lg .door b{font-size:clamp(34px,min(4vw,7.4vh),52px)}
+  .lg .pane .bx{gap:clamp(8px,1.6vh,14px)}
+  .lg .back{height:clamp(32px,5vh,44px)}
+  .lg .lf{gap:clamp(9px,1.9vh,16px)}
+  .lg .fl{gap:clamp(4px,.8vh,6px)}
+  .lg .inp input{height:clamp(44px,7vh,54px)}
+  .lg .inp .eye{top:50%;transform:translateY(-50%)}
+  .lg .go{height:clamp(46px,7.4vh,56px)}
+  .lg .lnk{padding:clamp(2px,.8vh,8px)}
+  .lg .foot2{margin-top:clamp(10px,2.4vh,22px)}
+}
 /* Pantalla de carga */
 .splash{position:fixed;inset:0;z-index:2000;background:var(--bg);display:grid;place-items:center}
 .splash div{display:flex;flex-direction:column;align-items:center;gap:18px}
