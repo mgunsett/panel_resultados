@@ -3,7 +3,7 @@ import { AF, BF, C, H, SF, W } from '../kit'
 // ─── 2 · DOBLE ───────────────────────────────────────────────────
 // Doble exposición: sobre fondo crema, el escudo del club gigante en
 // naranja (sin escudo, una silueta del jugador rellena con la foto), y el jugador nítido por delante. El
-// rating (o el año) calado enorme detrás y tres números abajo.
+// rating (o el año) calado arriba a la derecha y tres números abajo.
 
 // La silueta del jugador rellena con la foto (en blanco y negro) y
 // teñida de naranja.
@@ -61,11 +61,18 @@ function base(k, big, kicker, bigLab) {
   const glow = x.createRadialGradient(720, 700, 50, 720, 700, 900)
   glow.addColorStop(0, 'rgba(242,138,18,.22)'); glow.addColorStop(1, 'rgba(242,138,18,0)')
   x.fillStyle = glow; x.fillRect(0, 0, W, H)
-  // Número calado gigante.
-  const sz = k.fit(big, `400 {s}px ${AF}`, W - 60, 640, 200); const bw = x.measureText(big).width
-  k.layer('hero', [W / 2 - bw / 2, 820 - sz * 0.76, bw, sz * 0.78], () => {
-    x.font = `400 ${sz}px ${AF}`; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = 'rgba(242,138,18,.75)'
-    x.strokeText(big, W / 2, 820)
+  // Arriba a la derecha, debajo del escudo, el número; y debajo del
+  // número, qué es. Los dos terminan en el margen derecho.
+  const R = W - 72; const NT = 212
+  const sz = k.fit(big, `400 {s}px ${AF}`, 340, 246, 120)
+  const nm = x.measureText(big); const nw = nm.actualBoundingBoxRight + nm.actualBoundingBoxLeft
+  const ny = NT + nm.actualBoundingBoxAscent; const ly = ny + Math.max(nm.actualBoundingBoxDescent, 0) + 36
+  const lw = bigLab ? k.track(bigLab, -9999, -9999, `700 20px ${BF}`, 'transparent', 2.5) : 0
+  const hw = Math.max(nw, lw); const hero = [R - hw, NT, hw, (bigLab ? ly : ny) - NT]
+  k.layer('hero', hero, () => {
+    x.font = `400 ${sz}px ${AF}`; x.textAlign = 'left'
+    const nx = R - nm.actualBoundingBoxRight
+    x.lineWidth = 4; x.strokeStyle = 'rgba(242,138,18,.75)'; x.strokeText(big, nx, ny)
   })
 
   const ghost = k.personRect(700, 120, 1500)
@@ -96,7 +103,8 @@ function base(k, big, kicker, bigLab) {
   // Arriba.
   k.track(kicker, 72, 126, `800 24px ${BF}`, C.dark, 6)
   x.fillStyle = C.or; x.fillRect(72, 146, 60, 6)
-  if (bigLab) k.track(`${big}  ${bigLab}`, 72, 196, `700 20px ${BF}`, C.orDeep, 4)
+  // El rótulo va por delante del jugador, y se mueve junto con el número.
+  if (bigLab) k.layer('hero', hero, () => k.track(bigLab, R, ly, `700 20px ${BF}`, C.orDeep, 2.5, 'right'))
   k.ourCrest(W - 72 - 110, 64, 110)
 }
 
