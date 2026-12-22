@@ -2,8 +2,8 @@ import { AF, BF, C, H, W } from '../kit'
 
 // ─── FOCO ────────────────────────────────────────────────────────
 // La foto a pantalla completa arriba, fundida a negro; abajo el apellido
-// enorme, el marcador en una caja con sombra naranja y una fila de
-// cuatro números grandes con separadores.
+// enorme, el marcador en una caja con sombra naranja y cuatro fichas
+// con los números.
 
 const SK = -0.12 // inclinación de los textos "itálicos"
 
@@ -65,25 +65,25 @@ function panel(k, Y, top, left, mid, right) {
   }
 }
 
-// Fila de números en itálica, sin separadores: la puntuación en naranja,
-// el rótulo chico debajo. Abajo, los datos extra en mayúsculas naranjas
-// y una rayita.
+// Hasta cuatro fichas redondeadas, la de la puntuación rellena de naranja.
+// Abajo, los datos extra en mayúsculas naranjas.
 function row(k, list, extra) {
   const { x } = k
   const n = list.length
   if (!n) return
-  const cw = (W - 120) / n
-  k.layer('stats', [60, 1620, W - 120, extra ? 250 : 180], () => {
+  const gap = 18; const cw = (W - 120 - gap * (n - 1)) / n; const Y = 1606; const h = 190
+  k.layer('stats', [60, Y, W - 120, extra ? 250 : h], () => {
     list.forEach((s, i) => {
-      const cx = 60 + cw * i + cw / 2
-      const vs = k.fit(s.v, `400 {s}px ${AF}`, cw - 40, 140, 70)
-      slanted(k, s.v, cx, 1738, `400 ${vs}px ${AF}`, s.k === 'rating' ? C.or : C.ink, 'center')
-      k.fit(s.long.toUpperCase(), `700 {s}px ${BF}`, cw - 24, 24, 14); x.fillStyle = 'rgba(244,243,239,.6)'; x.textAlign = 'center'; x.fillText(s.long.toUpperCase(), cx, 1778)
+      const X = 60 + i * (cw + gap); const hot = s.k === 'rating'
+      x.save(); x.beginPath(); x.roundRect(X, Y, cw, h, 22)
+      x.fillStyle = hot ? C.or : '#1a1816'; x.fill()
+      if (!hot) { x.lineWidth = 2; x.strokeStyle = 'rgba(255,255,255,.08)'; x.stroke() }
+      x.restore()
+      const vs = k.fit(s.v, `400 {s}px ${AF}`, cw - 30, 100, 50)
+      slanted(k, s.v, X + cw / 2, Y + 118, `400 ${vs}px ${AF}`, hot ? '#141211' : C.ink, 'center')
+      k.fit(s.long.toUpperCase(), `800 {s}px ${BF}`, cw - 20, 20, 13); x.fillStyle = hot ? 'rgba(20,18,17,.8)' : 'rgba(244,243,239,.6)'; x.textAlign = 'center'; x.fillText(s.long.toUpperCase(), X + cw / 2, Y + 160)
     })
-    if (extra) {
-      k.fit(extra.toUpperCase(), `800 {s}px ${BF}`, W - 160, 26, 16); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra.toUpperCase(), W / 2, 1830)
-      x.fillRect(W / 2 - 60, 1850, 120, 4)
-    }
+    if (extra) { k.fit(extra.toUpperCase(), `800 {s}px ${BF}`, W - 160, 24, 16); x.fillStyle = C.or; x.textAlign = 'center'; x.fillText(extra.toUpperCase(), W / 2, 1840) }
   })
 }
 
