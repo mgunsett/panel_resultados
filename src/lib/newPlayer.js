@@ -1,6 +1,7 @@
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { auth, storage, normalizeTeamName } from './firebase'
 import { callApiFootball } from './apiFootball'
+import { panelUrl } from './panelUrl'
 
 // ─── ALTA DE JUGADOR (navegador) ─────────────────────────────────
 // Helpers del asistente de /jugadores/nuevo: API-Football, imágenes,
@@ -64,7 +65,7 @@ export const resetAccountPassword = (slug, password, mustChange = true) => callC
 async function callCreatePlayer(payload) {
   const user = auth?.currentUser
   if (!user) throw new Error('No hay sesión iniciada.')
-  const res = await fetch('/.netlify/functions/create-player', {
+  const res = await fetch(panelUrl('/.netlify/functions/create-player'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'content-type': 'application/json' },
     body: JSON.stringify(payload),

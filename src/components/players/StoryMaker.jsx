@@ -6,6 +6,7 @@ import { MAX_STATS, POS_NAME, positionOf, statOptions, suggestedStats } from '..
 import { cutoutFrom, loadFichaCutout, loadSilhouette } from '../../lib/cutout'
 import { clubs } from '../../data/clubs'
 import '../../styles/pages/story.css'
+import { panelUrl } from '../../lib/panelUrl'
 
 // ─── "CREAR MI HISTORIA" (sólo cuentas de jugador) ───────────────
 // Botón para la ficha + ventana con la vista previa. Lo simple va al
@@ -18,7 +19,7 @@ import '../../styles/pages/story.css'
 // navegador: la foto subida no se guarda en ningún lado, y lo que se
 // elige tampoco.
 
-const WORDMARK = '/brand/led-sports-horizontal.webp'
+const WORDMARK = panelUrl('/brand/led-sports-horizontal.webp')
 const PAN_X = 540
 const PAN_Y = 800
 const ZOOM_MIN = 60

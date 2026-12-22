@@ -11,13 +11,15 @@
 // sólo cuando sube una foto.
 
 import { loadImage } from './storyDesigns'
+import { isEmbedded, panelPath, panelUrl } from './panelUrl'
+import workerUrl from './cutoutWorker.js?worker&url'
 
 const S = 1024 // lado de la imagen que recibe el modelo
 
 // /players/guido_mainero.webp → /players/recorte/guido_mainero.webp
 export function fichaCutoutUrl(photo) {
-  const m = /^\/players\/([^/]+)\.(webp|png|jpe?g)$/i.exec(String(photo || ''))
-  return m ? `/players/recorte/${m[1]}.webp` : null
+  const m = /^\/players\/([^/]+)\.(webp|png|jpe?g)$/i.exec(panelPath(photo))
+  return m ? panelUrl(`/players/recorte/${m[1]}.webp`) : null
 }
 
 export const loadFichaCutout = (photo) => loadImage(fichaCutoutUrl(photo))
@@ -25,15 +27,22 @@ export const loadFichaCutout = (photo) => loadImage(fichaCutoutUrl(photo))
 // Silueta opcional para el diseño Doble (por ejemplo, el jugador de
 // espaldas con su nombre y número), ya sin fondo:
 // public/players/silueta/<slug>.webp. Si no está, el diseño usa el recorte.
-export const loadSilhouette = (slug) => (slug ? loadImage(`/players/silueta/${slug}.webp`) : Promise.resolve(null))
+export const loadSilhouette = (slug) => (slug ? loadImage(panelUrl(`/players/silueta/${slug}.webp`)) : Promise.resolve(null))
 
 // El modelo corre en un worker (no congela la ventana mientras recorta).
 let worker = null
 let seq = 0
 const pending = new Map()
+// El navegador no deja crear un worker con un archivo de otro dominio:
+// en la web de LED Sports se crea uno propio que importa el de Netlify.
+function newWorker() {
+  if (!isEmbedded) return new Worker(workerUrl, { type: 'module' })
+  const own = URL.createObjectURL(new Blob([`import ${JSON.stringify(workerUrl)}`], { type: 'text/javascript' }))
+  return new Worker(own, { type: 'module' })
+}
 function getWorker() {
   if (!worker) {
-    worker = new Worker(new URL('./cutoutWorker.js', import.meta.url), { type: 'module' })
+    worker = newWorker()
     worker.onmessage = ({ data }) => {
       const p = pending.get(data.id); if (!p) return
       pending.delete(data.id)

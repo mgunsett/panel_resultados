@@ -4,6 +4,7 @@ import { runSync } from '../lib/sync.js'
 import { backfillClubHistory, backfillPlayerSeason } from '../lib/backfill.js'
 import { currentSeason } from '../lib/mappers.js'
 import { loadRoster } from '../lib/roster.js'
+import { withCors } from '../lib/cors.js'
 
 // ─── PUENTE PANEL ↔ API-FOOTBALL ─────────────────────────────────
 // El panel nunca llama a API-Football directo (la key quedaría en el
@@ -27,7 +28,7 @@ const json = (status, body) =>
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   })
 
-export default async (req) => {
+export default withCors(async (req) => {
   const user = await requireAdmin(req)
   if (!user) return json(401, { error: 'Sesión inválida. Volvé a iniciar sesión en el panel.' })
 
@@ -177,4 +178,4 @@ export default async (req) => {
   } catch (err) {
     return json(502, { error: err.message })
   }
-}
+})

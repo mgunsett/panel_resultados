@@ -1,6 +1,7 @@
 import { adminAuth, adminDb, verifyRequest } from '../lib/firebaseAdmin.js'
 import { ROLE_ADMIN } from '../lib/roles.js'
 import { markPasswordChanged, AccountError } from '../lib/playerAccounts.js'
+import { withCors } from '../lib/cors.js'
 
 // ─── ROL DE LA SESIÓN ────────────────────────────────────────────
 // El panel la llama al iniciar sesión cuando la cuenta todavía no tiene
@@ -18,7 +19,7 @@ const json = (status, body) =>
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   })
 
-export default async (req) => {
+export default withCors(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'Usá POST.' })
   const user = await verifyRequest(req)
   if (!user) return json(401, { error: 'Sesión inválida. Volvé a iniciar sesión.' })
@@ -49,4 +50,4 @@ export default async (req) => {
     }
   }
   return json(200, { role, slug: slug || null, legacy: Boolean(legacy) })
-}
+})

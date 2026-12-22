@@ -5,6 +5,7 @@ import { useAuth } from './auth'
 import { players } from '../data/players'
 import { clubs } from '../data/clubs'
 import { mergeRoster, PLAYERS } from './roster'
+import { panelUrl } from './panelUrl'
 
 // ─── PLANTEL EN EL NAVEGADOR ─────────────────────────────────────
 // Todo el panel lee `players` y `clubs` de src/data de forma
@@ -23,8 +24,19 @@ const RosterContext = createContext({ ready: false, version: 0, error: null, ref
 // Copia de lo que traen los archivos, antes de cualquier override:
 // cada refresh vuelve a armar todo desde acá, así deshacer un cambio
 // del panel devuelve el valor de players.js.
-const filePlayers = [...players]
-const fileClubs = [...clubs]
+// Las fotos y escudos de public/ quedan con la dirección completa si el
+// panel se ve desde la web de LED Sports (ver panelUrl.js).
+const withPhoto = (p) => ({ ...p, photo: panelUrl(p.photo) })
+const withCrest = (c) => ({ ...c, crest: panelUrl(c.crest) })
+const filePlayers = players.map(withPhoto)
+const fileClubs = clubs.map(withCrest)
+fill({ players: filePlayers, clubs: fileClubs }) // el login ya muestra fotos
+
+// Mismo array, contenido nuevo: los imports existentes ven el cambio.
+function fill(roster) {
+  players.splice(0, players.length, ...roster.players)
+  clubs.splice(0, clubs.length, ...roster.clubs)
+}
 
 // Ficha de players.js tal cual está en el archivo (null si es de alta
 // en el panel). La usa "Editar jugador" para guardar sólo lo que cambia.
@@ -34,9 +46,7 @@ export function filePlayer(slug) {
 
 function applyRoster(extraPlayers, edits) {
   const merged = mergeRoster({ players: filePlayers, clubs: fileClubs, extraPlayers, edits })
-  // Mismo array, contenido nuevo: los imports existentes ven el cambio.
-  players.splice(0, players.length, ...merged.players)
-  clubs.splice(0, clubs.length, ...merged.clubs)
+  fill({ players: merged.players.map(withPhoto), clubs: merged.clubs.map(withCrest) })
 }
 
 export function RosterProvider({ children }) {
