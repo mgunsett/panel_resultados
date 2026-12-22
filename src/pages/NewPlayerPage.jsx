@@ -178,7 +178,7 @@ export default function NewPlayerPage() {
 
   // ── Slug, links y usuario ──
   const slug = s.slug ?? slugify(s.name)
-  const slugCheck = checkSlug(slug, players.map((p) => p.slug))
+  const slugCheck = checkSlug(slug, players.map((p) => p.slug), roster.deleted.map((p) => p.slug))
   const landingCheck = checkUrl(s.landing, /^https:\/\/[^\s/.]+\.[^\s]+/, 'Se conecta con el botón Landing del banner.')
   const driveCheck = checkUrl(s.drive, /^https:\/\/drive\.google\.com\//, 'Se conecta con el botón Fotos del banner.')
   const username = s.username ?? slug

@@ -34,11 +34,20 @@ export function applyEdit(player, edit) {
   return out
 }
 
+// ─── JUGADORES BORRADOS ──────────────────────────────────────────
+// Borrar desde el panel no destruye nada: marca `panelDeleted: true` en
+// players/{slug} (también a los de players.js, que no se pueden sacar
+// del archivo desde el navegador). Un borrado no aparece en el panel ni
+// se sincroniza, y se puede recuperar con todo lo que tenía. Lo hace el
+// servidor: netlify/lib/deletePlayer.js.
+
 // Une lo de los archivos con lo de Firestore. Si un slug o un id de
 // club ya existe en los archivos, gana el archivo: Firestore sólo suma.
 // `edits` = docs con panelEdit ({ slug, panelEdit }): pisan campos de
-// los jugadores del archivo.
-export function mergeRoster({ players, clubs, extraPlayers = [], edits = [] }) {
+// los jugadores del archivo. `deletedSlugs` salen de `players` y van
+// aparte, en `deleted`. El club que trajo un borrado (panelClub) se
+// queda: puede haber otros jugadores en ese club.
+export function mergeRoster({ players, clubs, extraPlayers = [], edits = [], deletedSlugs = [] }) {
   const clubIds = new Set(clubs.map((c) => c.id))
   const slugs = new Set(players.map((p) => p.slug))
   const extraClubs = []
@@ -47,12 +56,15 @@ export function mergeRoster({ players, clubs, extraPlayers = [], edits = [] }) {
     if (c?.id && !clubIds.has(c.id)) { clubIds.add(c.id); extraClubs.push(c) }
   })
   const bySlug = new Map(edits.filter((e) => e?.slug && e.panelEdit).map((e) => [e.slug, e.panelEdit]))
+  const all = [
+    ...players.map((p) => (bySlug.has(p.slug) ? applyEdit(p, bySlug.get(p.slug)) : p)),
+    ...extraPlayers.filter((p) => p?.slug && !slugs.has(p.slug)),
+  ]
+  const gone = new Set(deletedSlugs)
   return {
     clubs: [...clubs, ...extraClubs],
-    players: [
-      ...players.map((p) => (bySlug.has(p.slug) ? applyEdit(p, bySlug.get(p.slug)) : p)),
-      ...extraPlayers.filter((p) => p?.slug && !slugs.has(p.slug)),
-    ],
+    players: all.filter((p) => !gone.has(p.slug)),
+    deleted: all.filter((p) => gone.has(p.slug)),
   }
 }
 
@@ -73,11 +85,15 @@ export const SLUG_RE = /^[a-z0-9]+([_-][a-z0-9]+)*$/
 // { state: 'ok' | 'warn' | 'bad', message, similar }.
 // "warn" = no choca exacto pero sólo difiere en "-" / "_" de uno que
 // existe (keki_piovi vs keki-piovi): casi seguro es el mismo jugador.
-export function checkSlug(slug, existing) {
+// `deleted` = slugs de jugadores borrados: siguen ocupados.
+export function checkSlug(slug, existing, deleted = []) {
   if (!slug) return { state: 'bad', message: 'Falta el slug.' }
   if (slug.length > 60) return { state: 'bad', message: 'Máximo 60 caracteres.' }
   if (!SLUG_RE.test(slug)) {
     return { state: 'bad', message: 'Solo minúsculas, números y _ o - entre palabras. Sin espacios ni tildes.' }
+  }
+  if (deleted.includes(slug)) {
+    return { state: 'bad', message: `“${slug}” es de un jugador borrado. Recuperalo desde Jugadores → Borrados, o elegí otro.` }
   }
   if (existing.includes(slug)) return { state: 'bad', message: `Ya existe un jugador con “${slug}”. Elegí otro.` }
   const flat = (s) => s.replace(/[-_]/g, '')

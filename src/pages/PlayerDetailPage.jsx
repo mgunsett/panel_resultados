@@ -13,6 +13,7 @@ import { exportFileName } from '../lib/exporters'
 import { currentYear, dash, fillSeason, fmtInt, lastMatchOf, num, per90, resultOf, seasonFeed, seasonMatches, shortDate, slotSource } from '../lib/profileData'
 import NotFoundNotice from '../components/ui/NotFoundNotice'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
+import { useDeletePlayer } from '../components/players/DeletePlayer'
 import PersonalData from '../components/players/PersonalData'
 import { useRoster } from '../lib/rosterStore'
 import { useAuth } from '../lib/auth'
@@ -350,18 +351,28 @@ function CargaModal({ player, controller, onClose }) {
 export default function PlayerDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
-  useRoster() // vuelve a dibujar con la ficha nueva después de "Editar jugador"
+  const { deleted } = useRoster() // vuelve a dibujar con la ficha nueva después de "Editar jugador"
   const player = getPlayer(slug)
   const club = getClub(player?.clubId)
   const controller = usePlayerMatches(slug)
   const { stats, loading: statsLoading, reload: reloadStats } = usePlayerStats(slug)
   const [params, setParams] = useSearchParams()
   const edit = useEditPlayer(player)
+  const del = useDeletePlayer(player, { onDeleted: () => navigate('/jugadores') })
   const password = useChangePassword()
   const { isPlayer: readOnly } = useAuth()
   const [pickedYear, setPickedYear] = useState(null)
   useEffect(() => setPickedYear(null), [slug])
 
+  if (!player && deleted.some((p) => p.slug === slug)) {
+    return (
+      <NotFoundNotice
+        title={readOnly ? 'Tu ficha no está disponible' : 'Jugador borrado'}
+        description={readOnly ? 'Si creés que es un error, hablá con el equipo de LED Sports.' : 'Lo podés recuperar con todos sus datos desde Jugadores, en «Borrados», al final de la lista.'}
+        backTo="/jugadores" backLabel="Jugadores"
+      />
+    )
+  }
   if (!player) {
     return (
       <NotFoundNotice
@@ -444,6 +455,7 @@ export default function PlayerDetailPage() {
                   : !readOnly && <button type="button" className="btn o" onClick={() => navigate('/sincronizacion')}>Buscar ID</button>}
               </div>
               {!readOnly && hasStats && <button type="button" className="btn o" onClick={() => edit.open()} style={{ justifyContent: 'space-between' }}>Editar datos del jugador <span>✎</span></button>}
+              {!readOnly && <button type="button" className="btn d" onClick={del.open}>Borrar jugador <span>×</span></button>}
             </div>
           </div>
           {!readOnly && <div className="cs">
@@ -557,6 +569,7 @@ export default function PlayerDetailPage() {
         </div>
       </div>
       {!readOnly && edit.drawer}
+      {!readOnly && del.dialog}
       {readOnly && password.modal}
       {carga && <CargaModal player={player} controller={controller} onClose={closeCarga} />}
     </div>

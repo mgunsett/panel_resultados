@@ -69,7 +69,7 @@ export async function ensureAccount({ auth, slug, name, account, env, now, admin
 // La cuenta guardada de un slug, si todavía existe en Authentication.
 // Si alguien la borró desde la consola de Firebase, cuenta como que no
 // tiene: se le puede crear otra.
-async function currentAccount(db, auth, slug) {
+export async function currentAccount(db, auth, slug) {
   const snap = await db.collection(PLAYER_ACCOUNTS).doc(slug).get()
   if (!snap.exists) return null
   const data = snap.data()

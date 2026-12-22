@@ -16,10 +16,12 @@ import { panelUrl } from './panelUrl'
 // Protected en App.jsx). Si Firestore falla, sigue con los archivos.
 // También aplica los cambios hechos con "Editar jugador" a los de
 // players.js (panelEdit en su doc, ver roster.js).
+// Los borrados (panelDeleted) salen de esos arrays y quedan en
+// `deleted`, para poder recuperarlos desde Jugadores.
 // Una cuenta de jugador sólo lee su propio doc: las reglas no le dejan
 // listar a los demás (ver firebase/firestore.rules).
 
-const RosterContext = createContext({ ready: false, version: 0, error: null, refresh: async () => {} })
+const RosterContext = createContext({ ready: false, version: 0, error: null, deleted: [], refresh: async () => {} })
 
 // Copia de lo que traen los archivos, antes de cualquier override:
 // cada refresh vuelve a armar todo desde acá, así deshacer un cambio
@@ -44,31 +46,34 @@ export function filePlayer(slug) {
   return filePlayers.find((p) => p.slug === slug) || null
 }
 
-function applyRoster(extraPlayers, edits) {
-  const merged = mergeRoster({ players: filePlayers, clubs: fileClubs, extraPlayers, edits })
+// Actualiza los arrays y devuelve los jugadores borrados.
+function applyRoster(extraPlayers, edits, deletedSlugs) {
+  const merged = mergeRoster({ players: filePlayers, clubs: fileClubs, extraPlayers, edits, deletedSlugs })
   fill({ players: merged.players.map(withPhoto), clubs: merged.clubs.map(withCrest) })
+  return merged.deleted.map(withPhoto)
 }
 
 export function RosterProvider({ children }) {
   const { user, isPlayer, playerSlug, loading } = useAuth()
-  const [state, setState] = useState({ ready: false, version: 0, error: null })
+  const [state, setState] = useState({ ready: false, version: 0, error: null, deleted: [] })
 
   const refresh = useCallback(async () => {
     try {
       if (isPlayer) {
         const snap = await getDoc(doc(db, PLAYERS, playerSlug))
         const own = snap.exists() ? [{ ...snap.data(), slug: snap.id }] : []
-        applyRoster(own.filter((d) => d.panel), own.filter((d) => d.panelEdited))
-        setState((s) => ({ ready: true, version: s.version + 1, error: null }))
+        const deleted = applyRoster(own.filter((d) => d.panel), own.filter((d) => d.panelEdited), own.filter((d) => d.panelDeleted).map((d) => d.slug))
+        setState((s) => ({ ready: true, version: s.version + 1, error: null, deleted }))
         return
       }
-      const [ps, es] = await Promise.all([
+      const [ps, es, ds] = await Promise.all([
         getDocs(query(collection(db, PLAYERS), where('panel', '==', true))),
         getDocs(query(collection(db, PLAYERS), where('panelEdited', '==', true))),
+        getDocs(query(collection(db, PLAYERS), where('panelDeleted', '==', true))),
       ])
       const rows = (snap) => snap.docs.map((d) => ({ ...d.data(), slug: d.id }))
-      applyRoster(rows(ps), rows(es))
-      setState((s) => ({ ready: true, version: s.version + 1, error: null }))
+      const deleted = applyRoster(rows(ps), rows(es), ds.docs.map((d) => d.id))
+      setState((s) => ({ ready: true, version: s.version + 1, error: null, deleted }))
     } catch (err) {
       console.error('No se pudieron leer los jugadores dados de alta en el panel:', err)
       setState((s) => ({ ...s, ready: true, error: err }))

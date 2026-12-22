@@ -62,6 +62,10 @@ export const accountStatus = (slug) => callCreatePlayer({ action: 'account-statu
 export const createAccount = (slug, account) => callCreatePlayer({ action: 'account-create', slug, account })
 export const resetAccountPassword = (slug, password, mustChange = true) => callCreatePlayer({ action: 'account-reset', slug, password, mustChange })
 
+// Borrar un jugador del panel y recuperarlo (netlify/lib/deletePlayer.js).
+export const deletePlayerRequest = (slug) => callCreatePlayer({ action: 'player-delete', slug })
+export const restorePlayerRequest = (slug) => callCreatePlayer({ action: 'player-restore', slug })
+
 async function callCreatePlayer(payload) {
   const user = auth?.currentUser
   if (!user) throw new Error('No hay sesión iniciada.')
