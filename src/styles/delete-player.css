@@ -1,0 +1,19 @@
+/* ─── BORRAR JUGADOR (estilo D) ─────────────────────────────────
+   Confirmación y lista de borrados al pie de Jugadores. */
+.delp{border:1.5px solid var(--rule);box-shadow:8px 8px 0 var(--bad)!important;padding:22px;color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif;display:flex;flex-direction:column;gap:16px}
+.delp h2{font-size:clamp(30px,7vw,40px)}
+.delp ul{margin:0;padding-left:18px;display:grid;gap:8px;color:var(--mute)}
+.delp .err{margin:0;border-left:4px solid var(--bad);padding:8px 12px;background:var(--card);font-size:14px}
+.delp .row{display:flex;gap:8px;justify-content:flex-end}
+.delist{border-top:1.5px solid var(--rule);flex:none}
+.delist summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;font-size:13px;font-weight:800;color:var(--mute);cursor:pointer;list-style:none}
+.delist summary::-webkit-details-marker{display:none}
+.delist summary::before{content:"+";font:400 18px Anton;width:12px}
+.delist[open] summary::before{content:"−"}
+.delist summary:hover{color:var(--ink)}
+.delist summary span{margin-left:auto;font-weight:600}
+.delist .dl{max-height:220px;overflow-y:auto;border-top:1px solid var(--line)}
+.delist .di{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
+.delist .di img,.delist .di .ini{width:36px;height:36px;object-fit:cover;object-position:top;filter:grayscale(1)}
+.delist .di b{font:400 16px/1.1 Anton;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:480px){.delp .row .btn{flex:1}}

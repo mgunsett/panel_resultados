@@ -53,11 +53,13 @@ export async function createPlayer({ db, auth, roster, payload, env = process.en
   // plantel; la ficha se suma al doc sin tocar sus subcolecciones.
   const existingDoc = slug ? await db.collection(PLAYERS).doc(slug).get() : null
   const existing = existingDoc?.exists ? existingDoc.data() : null
-  if (existing?.panel && existing.requestId === requestId) {
+  if (existing?.panel && !existing.panelDeleted && existing.requestId === requestId) {
     const acc = await db.collection(PLAYER_ACCOUNTS).doc(slug).get()
     return { slug, clubId: existing.clubId, email: acc.exists ? acc.data().email : null, alreadyCreated: true }
   }
-  const slugCheck = checkSlug(slug, roster.players.map((x) => x.slug).concat(existing?.panel ? [slug] : []))
+  const slugCheck = checkSlug(slug,
+    roster.players.map((x) => x.slug).concat(existing?.panel ? [slug] : []),
+    (roster.deleted || []).map((x) => x.slug).concat(existing?.panelDeleted ? [slug] : []))
   if (slugCheck.state === 'bad') fail(409, slugCheck.message)
 
   // ── Club: uno que ya existe o uno nuevo ──

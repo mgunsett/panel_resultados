@@ -5,6 +5,7 @@ import { useSyncAll } from '../lib/syncContext'
 import { playerLinks } from '../data/players'
 import { matchesQuery } from '../components/home/PlayerSearch'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
+import { useDeletePlayer, DeletedPlayers } from '../components/players/DeletePlayer'
 import PersonalData from '../components/players/PersonalData'
 import { dash, fmtInt, num, per90, recentForm, resultOf, rivalLabel, shortDate, slotSource, slotView } from '../lib/profileData'
 import { Face, Crest, Lupa, Loading } from '../components/d/bits'
@@ -63,6 +64,7 @@ function Roster({ rows, selected, onSelect }) {
         ))}
         {!groups.length && <div className="empty" style={{ margin: 16 }}>Nadie coincide con la búsqueda.</div>}
       </div>
+      <DeletedPlayers onRestored={onSelect} />
     </aside>
   )
 }
@@ -78,6 +80,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
   const s = stats.season
   const year = s?.temporada || new Date().getFullYear()
   const edit = useEditPlayer(player)
+  const del = useDeletePlayer(player, { onDeleted: () => navigate('/jugadores', { replace: true }) })
   const { landing, drive } = playerLinks(player)
   const form = recentForm(stats, 5)
   const rated = form.filter((m) => num(m.rating) !== null)
@@ -101,9 +104,11 @@ function Detail({ row, mates, onSelect, detailRef }) {
             <LinkBtn href={landing} label="Landing" missing="Falta la URL de la landing: cargala en Editar" />
             <LinkBtn href={drive} label="Fotos" missing="Falta la carpeta de Drive: cargala en Editar" />
             <button type="button" className="btn o" onClick={() => edit.open()}>Editar</button>
+            <button type="button" className="btn d" onClick={del.open}>Borrar</button>
           </div>
         </div>
         {edit.drawer}
+        {del.dialog}
       </article>
 
       <div className="sh2 rv">

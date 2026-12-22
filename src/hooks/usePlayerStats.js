@@ -61,6 +61,9 @@ export function useAllPlayersStats() {
 export function useHomeData(refreshKey) {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
+  // Al borrar o recuperar un jugador cambia la lista: se vuelve a leer.
+  const { version } = useRoster()
+  const slugs = players.map((p) => p.slug).join()
 
   useEffect(() => {
     let cancelled = false
@@ -76,13 +79,12 @@ export function useHomeData(refreshKey) {
       .then((res) => { if (!cancelled) setRows(res) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [refreshKey])
+  }, [refreshKey, slugs])
 
   // Después de "Editar jugador" la ficha (nombre, club, links…) cambia
-  // sin volver a leer partidos ni estadísticas.
-  const { version } = useRoster()
-  const fresh = useMemo(() => rows.map((r) => {
-    const player = getPlayer(r.player.slug) || r.player
+  // sin volver a leer partidos ni estadísticas. Un borrado sale enseguida.
+  const fresh = useMemo(() => rows.filter((r) => getPlayer(r.player.slug)).map((r) => {
+    const player = getPlayer(r.player.slug)
     return player === r.player ? r : { ...r, player, club: getClub(player.clubId) }
   }), [rows, version]) // eslint-disable-line react-hooks/exhaustive-deps
 
