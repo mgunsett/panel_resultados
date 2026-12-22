@@ -11,7 +11,8 @@ import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url'
 ort.env.wasm.wasmPaths = { wasm, mjs }
 ort.env.wasm.numThreads = 1
 
-const PARTS = ['/models/recorte/isnet-fp16.part0', '/models/recorte/isnet-fp16.part1']
+// BASE_URL: "/" en local, el sitio de Netlify en producción (panelUrl.js).
+const PARTS = ['part0', 'part1'].map((p) => `${import.meta.env.BASE_URL}models/recorte/isnet-fp16.${p}`)
 const S = 1024
 
 let session = null

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Image, Text } from '@chakra-ui/react'
+import { panelUrl } from '../../lib/panelUrl'
 
 // ─── LOGO LED SPORTS ─────────────────────────────────────────────
 // El archivo va en public/brand/led-sports-logo.png. Si todavía no
@@ -7,7 +8,7 @@ import { Image, Text } from '@chakra-ui/react'
 // misma lectura: "LED" en naranja + "SPORTS" en blanco. Así el panel
 // nunca queda con un hueco roto donde debería estar la marca.
 
-export const LOGO_SRC = '/brand/led-sports-logo.png'
+export const LOGO_SRC = panelUrl('/brand/led-sports-logo.png')
 
 export default function BrandLogo({ height = '40px', fontSize = 'xl' }) {
   const [failed, setFailed] = useState(false)

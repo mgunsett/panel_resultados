@@ -1,4 +1,5 @@
 import { auth } from './firebase'
+import { panelUrl } from './panelUrl'
 
 // ─── API-FOOTBALL DESDE EL PANEL ─────────────────────────────────
 // El panel no conoce la API Key: le pide todo a la función de Netlify
@@ -15,7 +16,7 @@ export async function callApiFootball(action, params = {}, { method = 'GET' } = 
   if (!user) throw new Error('No hay sesión iniciada.')
   const token = await user.getIdToken()
 
-  const url = new URL(ENDPOINT, window.location.origin)
+  const url = new URL(panelUrl(ENDPOINT), window.location.origin)
   url.searchParams.set('action', action)
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))

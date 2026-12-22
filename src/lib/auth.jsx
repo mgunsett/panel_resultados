@@ -4,6 +4,7 @@ import {
 } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from './firebase'
 import { loginEmail, DEFAULT_LOGIN_DOMAIN } from './roster'
+import { panelUrl } from './panelUrl'
 
 // ─── AUTH Y ROLES ────────────────────────────────────────────────
 // Dos tipos de cuenta, según el custom claim `role` de Firebase Auth
@@ -32,7 +33,7 @@ const NO_ACCESS = 'Esta cuenta no tiene acceso al panel. Pedile al equipo de LED
 
 class AccessError extends Error {}
 
-const callSessionRole = async (u, body) => fetch('/.netlify/functions/session-role', {
+const callSessionRole = async (u, body) => fetch(panelUrl('/.netlify/functions/session-role'), {
   method: 'POST',
   headers: { Authorization: `Bearer ${await u.getIdToken()}`, 'content-type': 'application/json' },
   body: JSON.stringify(body || {}),
