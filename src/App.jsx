@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Box, Spinner } from '@chakra-ui/react'
 import { AnimatePresence } from 'framer-motion'
@@ -9,6 +9,7 @@ import NotConfigured from './components/ui/NotConfigured'
 import PageTransition from './components/ui/PageTransition'
 import AppShell from './components/layout/AppShell'
 import { ForcedPasswordChange } from './components/account/ChangePassword'
+import { isPasswordPostponed, postponePassword } from './lib/passwordLater'
 import LoginPage from './pages/LoginPage'
 import HomePage from './pages/HomePage'
 import PlayersPage from './pages/PlayersPage'
@@ -80,10 +81,15 @@ function PlayerRoutes() {
 }
 
 function RoleRoutes() {
-  const { isPlayer, mustChangePassword } = useAuth()
-  // Primer ingreso (o contraseña restablecida por un admin): antes de
-  // ver su ficha elige una contraseña propia.
-  if (isPlayer && mustChangePassword) return <ForcedPasswordChange />
+  const { user, isPlayer, mustChangePassword } = useAuth()
+  const [later, setLater] = useState(() => isPasswordPostponed(user?.uid))
+  // Primer ingreso (o contraseña restablecida por un admin): le
+  // preguntamos si quiere elegir una contraseña propia ahora. Con
+  // "Más tarde" entra igual y se le vuelve a preguntar en el próximo
+  // ingreso; puede cambiarla cuando quiera desde su ficha.
+  if (isPlayer && mustChangePassword && !later) {
+    return <ForcedPasswordChange onLater={() => { postponePassword(user.uid); setLater(true) }} />
+  }
   return isPlayer ? <PlayerRoutes /> : <PanelRoutes />
 }
 
