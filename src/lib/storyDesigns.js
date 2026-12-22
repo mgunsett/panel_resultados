@@ -1,6 +1,6 @@
 // ─── HISTORIA DE INSTAGRAM (1080 × 1920) ─────────────────────────
 // Se dibuja en un <canvas> en el navegador del jugador: la foto que
-// suba no sale de su teléfono. Seis diseños, cada uno con dos
+// suba no sale de su teléfono. Cada diseño tiene dos
 // versiones: último partido y rewind del año. El kit (story/kit.js)
 // tiene lo común; cada diseño vive en story/designs/. Con el recorte
 // del jugador (foto sin fondo) se arman los efectos de profundidad; sin
@@ -19,7 +19,7 @@ import * as foco from './story/designs/foco'
 
 export { W, H } from './story/kit'
 
-// Marcador, Collage y Bandas quedan en el código pero ya no se ofrecen.
+// Estadio, Marcador, Collage y Bandas quedan en el código pero ya no se ofrecen.
 const BY_ID = { foco, tablero, estadio, doble, carta, marcador, collage, bandas }
 
 // `fits`: cuántos de los datos elegidos entran en cada versión. Se usan
@@ -28,7 +28,6 @@ const BY_ID = { foco, tablero, estadio, doble, carta, marcador, collage, bandas 
 export const DESIGNS = [
   { id: 'tablero', name: 'Tablero', fits: { last: { n: 7 }, year: { n: 7 } } },
   { id: 'doble', name: 'Doble', fits: { last: { n: 3, hero: true }, year: { n: 5 } } },
-  { id: 'estadio', name: 'Estadio', fits: { last: { n: 2, hero: true }, year: { n: 4 } } },
   { id: 'carta', name: 'Carta', fits: { last: { n: 6, hero: true }, year: { n: 6, hero: true } } },
   { id: 'foco', name: 'Foco', fits: { last: { n: 6, hero: true }, year: { n: 7, hero: true } } },
 ]
