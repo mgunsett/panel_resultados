@@ -4,6 +4,7 @@ import {
 } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from './firebase'
 import { loginEmail, DEFAULT_LOGIN_DOMAIN } from './roster'
+import { clearPasswordPostpone } from './passwordLater'
 import { panelUrl } from './panelUrl'
 
 // ─── AUTH Y ROLES ────────────────────────────────────────────────
@@ -186,6 +187,7 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     checks.clear()
+    clearPasswordPostpone()
     return signOut(auth)
   }
 

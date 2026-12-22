@@ -167,13 +167,11 @@ export default function LoginPage() {
             <div className="doors">
               <button type="button" className="door" onClick={() => open('player')} tabIndex={role ? -1 : 0}>
                 <small>Jugadores</small><b>Soy<br />jugador</b>
-                <span>Tu ficha, tus partidos y cómo se ve tu landing.</span>
                 <span className="arr"><i>→</i>Entrar</span>
                 <span className="ph" aria-hidden="true">{faces.map((p) => <img key={p.slug} src={p.photo} alt="" />)}</span>
               </button>
               <button type="button" className="door" onClick={() => open('staff')} tabIndex={role ? -1 : 0}>
                 <small>Equipo</small><b>Equipo<br />LED Sports</b>
-                <span>El panel completo: jugadores, clubes, estadísticas y sincronización.</span>
                 <span className="arr"><i>→</i>Entrar</span>
                 <span className="ui" aria-hidden="true"><i /><i /><i /><i /></span>
               </button>

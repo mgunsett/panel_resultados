@@ -15,7 +15,7 @@ import '../../styles/pages/login.css'
 // El mismo formulario en dos lugares:
 //   · ForcedPasswordChange: pantalla completa que ve un jugador en su
 //     primer ingreso (o después de que un admin le restablece la
-//     contraseña). Hasta cambiarla no ve su ficha.
+//     contraseña). Pregunta si la cambia ahora o más tarde.
 //   · useChangePassword(): modal para cambiarla cuando quiera, desde el
 //     menú de la cuenta o desde su ficha.
 // La lógica (reauth + updatePassword) está en lib/auth.jsx.
@@ -99,9 +99,10 @@ export function ChangePasswordForm({ onDone, onCancel, submitLabel = 'Cambiar co
   )
 }
 
-// Pantalla del primer ingreso (estilo del login). Puede salir (cerrar
-// sesión), pero no entrar a la ficha sin cambiarla. Si viene recién
-// logueado ya tenemos la contraseña que usó y no se la pedimos de nuevo.
+// Pantalla del primer ingreso (estilo del login). Primero pregunta si
+// quiere cambiarla ahora o más tarde (onLater: entra al panel igual).
+// Si viene recién logueado ya tenemos la contraseña que usó y no se la
+// pedimos de nuevo.
 const REQS = [
   { k: 'len', label: `Al menos ${MIN_PASSWORD} caracteres`, test: (v) => v.length >= MIN_PASSWORD },
   { k: 'num', label: 'Un número', test: (v) => /\d/.test(v) },
@@ -109,10 +110,16 @@ const REQS = [
 ]
 const STRENGTH = ['var(--bad)', 'var(--warn)', 'var(--or)', 'var(--ok)']
 
-export function ForcedPasswordChange() {
+export function ForcedPasswordChange({ onLater }) {
   const { user, logout, changePassword } = useAuth()
   const toast = useToast()
   const known = lastLoginPassword()
+  const [asking, setAsking] = useState(true)
+  const later = () => {
+    forgetLoginPassword()
+    toast({ title: 'Podés cambiarla cuando quieras desde tu ficha', status: 'info', duration: 5000 })
+    onLater?.()
+  }
   const [current, setCurrent] = useState('')
   const [n1, setN1] = useState('')
   const [n2, setN2] = useState('')
@@ -148,6 +155,18 @@ export function ForcedPasswordChange() {
         <div className="brand"><BrandMark /><p>Panel de resultados</p></div>
         <div className="pane" style={{ width: '100%' }}>
           <div className="bx">
+            {asking ? (
+              <div className="lf" role="alertdialog" aria-labelledby="pw-ask-t" aria-describedby="pw-ask-d">
+                <div>
+                  <h1 className="t" id="pw-ask-t">{hello ? `Hola, ${hello}` : 'Bienvenido'}</h1>
+                  <p className="sub" id="pw-ask-d">
+                    Es tu primer ingreso. ¿Querés cambiar ahora la contraseña que te pasó el equipo por una tuya, o preferís hacerlo después?
+                  </p>
+                </div>
+                <button className="go" type="button" autoFocus onClick={() => setAsking(false)}>Cambiar ahora</button>
+                <button type="button" className="lnk" onClick={later}>Más tarde</button>
+              </div>
+            ) : (
             <form className="lf" noValidate onSubmit={submit}>
               <input type="text" name="username" autoComplete="username" value={user?.email || ''} readOnly hidden />
               <div>
@@ -182,8 +201,10 @@ export function ForcedPasswordChange() {
               <button className="go" type="submit" disabled={!ready || busy} aria-busy={busy || undefined}>
                 {busy ? <><span className="spin" />Guardando…</> : 'Guardar y entrar'}
               </button>
+              <button type="button" className="lnk" onClick={later} disabled={busy}>Más tarde</button>
               <button type="button" className="lnk mute" onClick={logout}>Salir</button>
             </form>
+            )}
           </div>
         </div>
       </div>
