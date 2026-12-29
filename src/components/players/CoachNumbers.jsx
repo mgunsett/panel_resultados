@@ -73,7 +73,28 @@ function UpdateNow({ club, onSynced }) {
   return <button type="button" className="btn o sm" onClick={run} disabled={busy}>{busy ? 'Actualizando…' : 'Actualizar ahora'}</button>
 }
 
-export default function CoachBoard({ coach, club, since, readOnly, onEditDate, onSynced }) {
+// Etapas terminadas, de la más nueva a la más vieja.
+function PastClubs({ history }) {
+  const list = Object.values(history?.clubes || {}).sort((a, b) => b.desde.localeCompare(a.desde))
+  if (!list.length) return null
+  return (
+    <div className="s12 box rv">
+      <div className="bh"><div><h2 className="t">Ex clubes</h2><p>Números fijos: se cargaron una sola vez desde API-Football.</p></div></div>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="stt">
+          <thead><tr><th>Club</th><th>Desde</th><th>Hasta</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>% pts</th></tr></thead>
+          <tbody>
+            {list.map((c) => (
+              <tr key={c.equipo + c.desde}><td style={{ font: '700 14px Archivo' }}>{c.equipo}</td><td style={{ whiteSpace: 'nowrap' }}>{longDate(c.desde)}</td><td style={{ whiteSpace: 'nowrap' }}>{longDate(c.hasta)}</td><td>{c.pj}</td><td>{c.g}</td><td>{c.e}</td><td>{c.p}</td><td>{c.gf}</td><td>{c.gc}</td><td style={{ color: 'var(--or)' }}>{pct(c.pctPuntos)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export default function CoachBoard({ coach, history, club, since, readOnly, onEditDate, onSynced }) {
   if (!club?.apiTeamId) {
     return (
       <div className="empty">
@@ -158,6 +179,7 @@ export default function CoachBoard({ coach, club, since, readOnly, onEditDate, o
           </div>
         </div>
       )}
+      <PastClubs history={history} />
     </div>
   )
 }

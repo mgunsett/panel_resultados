@@ -128,3 +128,71 @@ export async function syncCoach({ api, club, player, current, lastFixture, now, 
   const data = coachStatsFromFixtures(fixtures, { club, since, sinceSource: manual ? 'panel' : 'api', now })
   return { data, note: `${data.pj} partidos desde ${since} (${data.g}G ${data.e}E ${data.p}P)` }
 }
+
+// ─── EX CLUBES DE UN DT ──────────────────────────────────────────
+// Los números de las etapas terminadas (`coachPast` en players.js) no
+// cambian más: se piden a la API una sola vez y quedan fijos en
+// players/{slug}/stats/coachHistory, una clave por etapa. Sólo se
+// vuelve a pedir una etapa si se corrigen sus fechas o su equipo.
+//
+// Cada etapa: { id, name, country, from, to, apiTeamId? | apiSearch }.
+// `to` es el último día inclusive. Sin `apiTeamId`, el equipo se busca
+// por `apiSearch` y se elige el que coincide en nombre y país.
+
+export const pastPending = (past, stored) => (past || []).filter((c) => {
+  const s = stored?.clubes?.[c.id]
+  return !s || s.desde !== c.from || s.hasta !== c.to
+    || (c.apiTeamId && s.equipoId !== c.apiTeamId)
+    || s.esquema !== COACH_SCHEMA
+})
+
+async function findTeamId(api, past) {
+  if (past.apiTeamId) return past.apiTeamId
+  const res = await api.get('/teams', { search: normalizeName(past.apiSearch || past.name) })
+  const inCountry = (res || []).map((r) => r.team).filter((t) => normalizeName(t?.country) === normalizeName(past.country))
+  const wanted = normalizeName(past.apiSearch || past.name)
+  // Entre "Emelec", "Emelec U20" y "Emelec W" sirve sólo el primero.
+  const exact = inCountry.filter((t) => normalizeName(t.name) === wanted)
+  if (exact.length === 1) return exact[0].id
+  const seen = inCountry.map((t) => `${t.name} (${t.id})`).join(', ') || 'ninguno'
+  throw new Error(`no se pudo identificar al equipo en la API; encontrados: ${seen}. Cargá su apiTeamId en players.js`)
+}
+
+export async function fetchPastClub({ api, past, now }) {
+  const apiTeamId = await findTeamId(api, past)
+  const club = { name: past.name, country: past.country, apiTeamId }
+  // Si asumió en la primera mitad del año, la temporada podría ser la
+  // anterior (ligas que cruzan de año).
+  const year = Number(past.from.slice(0, 4))
+  const first = Number(past.from.slice(5, 7)) <= 7 ? year - 1 : year
+  const seasons = []
+  for (let s = first; s <= Number(past.to.slice(0, 4)); s++) seasons.push(s)
+  const lists = await Promise.all(seasons.map((season) => (
+    api.get('/fixtures', { team: apiTeamId, season, timezone: clubTimezone(club) })
+  )))
+  const until = lists.flat().filter((fx) => String(fx?.fixture?.date || '').slice(0, 10) <= past.to)
+  const { partidos, updated_at, desdeFuente, ...stats } = coachStatsFromFixtures(until, { club, since: past.from, sinceSource: 'panel', now })
+  if (!stats.pj) throw new Error('la API no tiene partidos en esas fechas')
+  return { ...stats, hasta: past.to, cargado: now }
+}
+
+// Carga las etapas que falten y guarda cada una apenas llega, para no
+// perder las otras si una falla. Devuelve la nota para el informe.
+export async function syncCoachHistory({ db, api, player, dryRun, now }) {
+  if (!player.coachPast?.length) return null
+  const ref = db.doc(`players/${player.slug}/stats/coachHistory`)
+  const snap = await ref.get()
+  const pending = pastPending(player.coachPast, snap.exists ? snap.data() : null)
+  if (!pending.length) return null
+  if (dryRun) return `faltan cargar ex clubes: ${pending.map((c) => c.name).join(', ')}`
+  const notes = await Promise.all(pending.map(async (past) => {
+    try {
+      const data = await fetchPastClub({ api, past, now })
+      await ref.set({ clubes: { [past.id]: data }, fuente: 'API-Football', updated_at: now }, { merge: true })
+      return `${past.name}: ${data.pj} partidos (${data.g}G ${data.e}E ${data.p}P)`
+    } catch (err) {
+      return `${past.name}: error, ${err.message}`
+    }
+  }))
+  return `ex clubes → ${notes.join(' · ')}`
+}

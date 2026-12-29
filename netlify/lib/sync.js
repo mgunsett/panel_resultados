@@ -4,7 +4,7 @@ import {
   currentSeason, seasonStatsFromPlayer, seasonContentChanged, SEASON_SCHEMA,
   fixtureSeason, historyDocId, historyEntryFromStats, reconcileSeasonWithHistory,
 } from './mappers.js'
-import { syncCoach } from './coach.js'
+import { syncCoach, syncCoachHistory } from './coach.js'
 
 // ─── SINCRONIZACIÓN CON API-FOOTBALL ─────────────────────────────
 // Por cada club con `apiTeamId`:
@@ -21,7 +21,8 @@ import { syncCoach } from './coach.js'
 //      temporada, y si no, una vez por día.
 //   5. Para los DT, los números del equipo desde que asumieron, en
 //      players/{slug}/stats/coach (ver coach.js). 2 o 3 requests por DT
-//      cuando hubo partido nuevo, cambió la fecha o pasó un día.
+//      cuando hubo partido nuevo, cambió la fecha o pasó un día. Sus ex
+//      clubes se cargan una sola vez, en stats/coachHistory.
 //
 // Nunca pisa un documento con `locked: true` (se marca desde el panel)
 // y no reescribe nada si el contenido no cambió.
@@ -227,6 +228,17 @@ async function syncClub({ db, api, club, clubPlayers, dryRun, now }) {
     // pisar los partidos o años que ya estaban.
     writes.forEach(({ path, data, merge }) => batch.set(db.doc(path), data, merge ? { merge: true } : {}))
     await batch.commit()
+  }
+
+  // ── Ex clubes de los DT (una sola vez) ──
+  // Va al final y aparte: si falla o tarda, lo del club ya quedó guardado.
+  for (const player of clubPlayers.filter((p) => p.role === 'DT')) {
+    try {
+      const note = await syncCoachHistory({ db, api, player, dryRun, now })
+      if (note) report.coach = [report.coach, `${player.name}: ${note}`].filter(Boolean).join(' · ')
+    } catch (err) {
+      report.coach = [report.coach, `${player.name}: error en ex clubes, ${err.message}`].filter(Boolean).join(' · ')
+    }
   }
 
   return report

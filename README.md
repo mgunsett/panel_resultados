@@ -35,4 +35,9 @@ La sincronización las calcula con los partidos oficiales del equipo y las guard
 en `players/{slug}/stats/coach`, que también lee la landing del DT. La fecha es
 `coachSince` y se corrige en Editar → «Dirige desde»; vacía, se usa la de
 API-Football. El equipo sale de su club: una reserva es un club aparte en
-`clubs.js`, con su propio ID. Código: `netlify/lib/coach.js`.
+`clubs.js`, con su propio ID.
+
+Sus ex clubes van en `coachPast` de `players.js` (equipo, desde y hasta). La
+sincronización los pide una sola vez y quedan fijos en
+`players/{slug}/stats/coachHistory`; una etapa se vuelve a pedir sólo si se
+corrigen sus fechas o su equipo. Código: `netlify/lib/coach.js`.

@@ -494,7 +494,7 @@ export default function PlayerDetailPage() {
           </div>
           {isDT ? (
             statsLoading ? <div className="loading"><div style={{ display: 'grid', justifyItems: 'center' }}><i />Cargando números…</div></div>
-              : <CoachBoard coach={coach} club={club} since={player.coachSince} readOnly={readOnly} onEditDate={() => edit.open('coachSince')} onSynced={reloadStats} />
+              : <CoachBoard coach={coach} history={stats?.coachHistory} club={club} since={player.coachSince} readOnly={readOnly} onEditDate={() => edit.open('coachSince')} onSynced={reloadStats} />
           ) : !hasStats ? (
             <div className="empty">
               {readOnly ? 'Todavía no hay estadísticas cargadas para este perfil.'
