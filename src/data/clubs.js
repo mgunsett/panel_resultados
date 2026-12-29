@@ -147,7 +147,7 @@ export const clubs = [
     competition: 'Torneo de Reserva',
     stadium: '',
     crest: '/clubs/escudo_atltucuman.webp',
-    apiTeamId: null,
+    apiTeamId: 18678,
     apiSearch: 'Atletico Tucuman',
     apiHint: 'Elegí el que diga «Res.» o «Reserve», no el de Primera.',
   }
