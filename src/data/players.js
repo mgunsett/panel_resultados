@@ -109,6 +109,14 @@ export const players = [
     role: 'DT',
     // Anunciado el 28 mar 2026; debutó el 4 abr contra Cusco FC.
     coachSince: '2026-03-28',
+    // Etapas terminadas: se cargan una sola vez (ver netlify/lib/coach.js).
+    // Fechas de BeSoccer y prensa; `to` es el último día inclusive.
+    coachPast: [
+      { id: 'cusco_fc', name: 'Cusco FC', country: 'Peru', apiTeamId: 10013, from: '2023-11-29', to: '2026-03-27' },
+      { id: 'emelec', name: 'Emelec', country: 'Ecuador', apiSearch: 'Emelec', from: '2022-11-30', to: '2023-06-07' },
+      // Interino desde octubre de 2021, confirmado en diciembre.
+      { id: 'u_catolica_ecu', name: 'Universidad Católica', country: 'Ecuador', apiSearch: 'Universidad Catolica', from: '2021-10-25', to: '2022-11-17' },
+    ],
     landingUrl: 'https://miguelrondellidt.com/',
   },
   {
