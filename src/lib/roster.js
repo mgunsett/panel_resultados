@@ -20,7 +20,7 @@ export const PLAYER_ACCOUNTS = 'playerAccounts'
 // los campos que difieren del archivo) y `panelEdited: true` para
 // poder buscarlos. Las landings no leen ese doc raíz (sólo matches,
 // stats y shields), así que no se enteran.
-export const EDIT_KEYS = ['name', 'role', 'clubId', 'apiPlayerId', 'photo', 'landingUrl', 'driveUrl', 'profile']
+export const EDIT_KEYS = ['name', 'role', 'clubId', 'apiPlayerId', 'photo', 'landingUrl', 'driveUrl', 'profile', 'coachSince']
 export const PROFILE_KEYS = ['birthDate', 'birthPlace', 'nationality', 'height', 'weight', 'position', 'number', 'foot']
 
 // Aplica un override a la ficha del archivo sin tocar el original.

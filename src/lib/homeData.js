@@ -68,9 +68,13 @@ export function opponentLabel(match, club) {
 // Estado de la landing para la tarjeta del jugador.
 //   ok   todo se actualiza solo
 //   rev  necesita algo a mano (sin ID de API, club sin ID, bloqueado)
-//   dt   director técnico: sin estadísticas
+//   dt   director técnico: lleva los números de su equipo
 export function playerStatus(player, club, matches) {
-  if (player.role === 'DT') return { id: 'dt', label: 'DT', reason: 'Director técnico: lleva partidos, no estadísticas.' }
+  if (player.role === 'DT') {
+    return { id: 'dt', label: 'DT', reason: club?.apiTeamId
+      ? 'Director técnico: lleva los números de su equipo desde que asumió.'
+      : 'Director técnico: su equipo no tiene ID de API-Football, los partidos se cargan a mano.' }
+  }
   if (!club?.apiTeamId) return { id: 'rev', label: 'Revisar', reason: 'Su club no tiene ID de API-Football: los partidos se cargan a mano.' }
   if (!player.apiPlayerId) return { id: 'rev', label: 'Revisar', reason: 'Sin ID de API-Football: no recibe estadísticas automáticas.' }
   if (matches?.last?.locked || matches?.next?.locked) return { id: 'rev', label: 'Revisar', reason: 'Tiene un partido bloqueado: la sincronización no lo actualiza.' }

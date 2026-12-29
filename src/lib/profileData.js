@@ -18,6 +18,15 @@ export function shortDate(iso) {
   return m ? `${Number(m[3])} ${MES[Number(m[2]) - 1]}` : ''
 }
 
+// Números del DT con su equipo (stats/coach). Sólo si son del equipo
+// actual: al cambiar de club quedan los viejos hasta que sincroniza.
+export const currentCoach = (stats, club) => (
+  stats?.coach && club?.apiTeamId && stats.coach.equipoId === club.apiTeamId ? stats.coach : null
+)
+
+// "2026-03-28" → "28 mar 2026"
+export const longDate = (iso) => (shortDate(iso) ? `${shortDate(iso)} ${String(iso).slice(0, 4)}` : '')
+
 export const currentYear = (stats) => availableSeasons(stats)[0] ?? new Date().getFullYear()
 
 // Partidos de una temporada, del más viejo al más nuevo.

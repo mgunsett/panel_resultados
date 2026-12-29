@@ -7,20 +7,21 @@ import { db } from './firebase'
 //
 //   last / prev        último y anteúltimo partido (lo leen las landings)
 //   season             totales de la temporada en curso (landings)
+//   coach              números del equipo con este DT (panel y landing)
 //   seasons            { temporadas: { 2025: {...}, 2026: {...} } } (panel)
 //   history_{año}      { partidos: { fixtureId: {...} } } (panel)
 //
 // Lo escriben la sincronización y "Completar historial"; el panel sólo lee.
 
-export const emptyPlayerStats = { last: null, prev: null, season: null, seasons: {}, history: {} }
+export const emptyPlayerStats = { last: null, prev: null, season: null, coach: null, seasons: {}, history: {} }
 
 export async function fetchPlayerStats(slug) {
   const snap = await getDocs(collection(db, 'players', slug, 'stats'))
-  const result = { last: null, prev: null, season: null, seasons: {}, history: {} }
+  const result = { last: null, prev: null, season: null, coach: null, seasons: {}, history: {} }
 
   snap.forEach((d) => {
     const data = d.data()
-    if (d.id === 'last' || d.id === 'prev' || d.id === 'season') {
+    if (d.id === 'last' || d.id === 'prev' || d.id === 'season' || d.id === 'coach') {
       result[d.id] = data
     } else if (d.id === 'seasons') {
       Object.entries(data.temporadas || {}).forEach(([year, totals]) => { result.seasons[year] = totals })

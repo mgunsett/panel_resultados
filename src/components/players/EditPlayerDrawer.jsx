@@ -5,7 +5,7 @@ import { clubs, getClub } from '../../data/clubs'
 import { playerInitials } from '../../data/players'
 import { filePlayer, useRoster } from '../../lib/rosterStore'
 import {
-  PROFILE_FIELDS, formFromPlayer, validate, checkUrl, LANDING_RE, DRIVE_RE, savePlayerEdit, resetPlayerEdit,
+  PROFILE_FIELDS, formFromPlayer, validate, checkUrl, today, LANDING_RE, DRIVE_RE, savePlayerEdit, resetPlayerEdit,
 } from '../../lib/playerEdit'
 import { fetchApiProfile, positionEs, toWebp, uploadPlayerPhoto, uploadClubCrest, MAX_IMAGE_MB } from '../../lib/newPlayer'
 import PlayerAccess from './PlayerAccess'
@@ -24,13 +24,13 @@ import '../../styles/edit-player.css'
 
 const SECS = [
   { id: 'foto', title: 'Foto y nombre', short: 'Foto', keys: ['photo', 'name', 'role'] },
-  { id: 'club', title: 'Club', short: 'Club', keys: ['clubId', 'crest'] },
+  { id: 'club', title: 'Club', short: 'Club', keys: ['clubId', 'coachSince', 'crest'] },
   { id: 'links', title: 'Links', short: 'Links', keys: ['landingUrl', 'driveUrl'] },
   { id: 'datos', title: 'Datos personales', short: 'Datos', keys: PROFILE_FIELDS.map(([k]) => `profile.${k}`) },
   { id: 'api', title: 'API-Football y clave', short: 'API', keys: ['apiPlayerId'] },
   { id: 'acceso', title: 'Acceso al panel', short: 'Acceso', keys: [] },
 ]
-const FOCUS_SEC = { landingUrl: 'links', driveUrl: 'links', profile: 'datos' }
+const FOCUS_SEC = { coachSince: 'club', landingUrl: 'links', driveUrl: 'links', profile: 'datos' }
 
 const read = (f, k) => (k.startsWith('profile.') ? f.profile[k.slice(8)] : f[k])
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -325,6 +325,13 @@ function Drawer({ player, onClose, focus }) {
                   </select>
                 </div>
               </Field>
+              {form.role === 'DT' && (
+                <Field {...F('coachSince', 'Dirige desde')} error={errors.coachSince}
+                  hint={form.coachSince ? 'Sus números cuentan los partidos del equipo desde este día. Se recalculan en la próxima sincronización.' : 'Vacío: se usa la fecha de API-Football, que a veces está desactualizada.'}>
+                  <input id="ep-coachSince" className="in" type="date" style={{ maxWidth: 220 }} min="1990-01-01" max={today()} value={form.coachSince}
+                    aria-invalid={Boolean(errors.coachSince)} onChange={(e) => set({ coachSince: e.target.value })} />
+                </Field>
+              )}
               {crestEditable ? (
                 <>
                   <Drop onFile={pickImage(setCrest, 400)} minH="64px" accept="image/png,image/webp,image/svg+xml"

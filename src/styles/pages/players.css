@@ -70,3 +70,9 @@
   .pg-jug .strip b{font-size:36px}.pg-jug .strip div{padding:10px 12px}
   .pg-jug .acts .btn{flex:1 1 calc(50% - 8px)}.pg-jug .acts .btn:first-child{flex-basis:100%}
 }
+/* Números de un DT con su equipo: 8 datos en dos filas */
+.pg-jug .strip.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pg-jug .strip.c4 div{border-right:1px solid var(--line);border-bottom:0}
+.pg-jug .strip.c4 div:nth-child(-n+4){border-bottom:1px solid var(--line)}
+.pg-jug .strip.c4 div:nth-child(4n){border-right:0}
+@media (max-width:640px){.pg-jug .strip.c4{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-jug .strip.c4 div:nth-child(-n+6){border-bottom:1px solid var(--line)}.pg-jug .strip.c4 div:nth-child(2n){border-right:0}}

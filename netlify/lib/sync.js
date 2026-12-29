@@ -4,6 +4,7 @@ import {
   currentSeason, seasonStatsFromPlayer, seasonContentChanged, SEASON_SCHEMA,
   fixtureSeason, historyDocId, historyEntryFromStats, reconcileSeasonWithHistory,
 } from './mappers.js'
+import { syncCoach } from './coach.js'
 
 // ─── SINCRONIZACIÓN CON API-FOOTBALL ─────────────────────────────
 // Por cada club con `apiTeamId`:
@@ -18,6 +19,9 @@ import {
 //      en players/{slug}/stats/season (1 request por jugador). Se piden
 //      cuando hubo partido nuevo, cuando falta el documento o cambió la
 //      temporada, y si no, una vez por día.
+//   5. Para los DT, los números del equipo desde que asumieron, en
+//      players/{slug}/stats/coach (ver coach.js). 2 o 3 requests por DT
+//      cuando hubo partido nuevo, cambió la fecha o pasó un día.
 //
 // Nunca pisa un documento con `locked: true` (se marca desde el panel)
 // y no reescribe nada si el contenido no cambió.
@@ -195,6 +199,23 @@ async function syncClub({ db, api, club, clubPlayers, dryRun, now }) {
     if (notYet.length) parts.push(`sin partidos en ${season}: ${notYet.join(', ')}`)
     report.season = parts.length ? parts.join(' · ') : 'al día'
   }
+
+  // ── Números de los DT con el equipo ──
+  const notes = []
+  for (const player of clubPlayers.filter((p) => p.role === 'DT')) {
+    const path = `players/${player.slug}/stats/coach`
+    try {
+      const { data, note } = await syncCoach({
+        api, club, player, current: await readDoc(db, path), lastFixture: lastFx, now, refreshMs: SEASON_REFRESH_MS,
+      })
+      if (data) writes.push({ path, data })
+      notes.push(`${player.name}: ${note}`)
+    } catch (err) {
+      // Si falla, los partidos y las estadísticas del club se guardan igual.
+      notes.push(`${player.name}: error, ${err.message}`)
+    }
+  }
+  if (notes.length) report.coach = notes.join(' · ')
 
   report.writes = writes.map((w) => w.path)
 

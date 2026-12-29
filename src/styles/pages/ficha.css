@@ -104,6 +104,10 @@
   .sgrid b{font:400 40px/1 Anton;white-space:nowrap}.sgrid b em{font:600 14px Archivo;font-style:normal;color:var(--mute)}
   .sgrid small{font-size:12px;font-weight:700;color:var(--mute)}
   .sgrid .spk{margin-top:auto;height:22px}
+  .sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .gep{display:flex;gap:3px;height:12px;margin-top:14px}
+  .lkb{color:var(--or);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  .pend{margin:0 0 12px;padding:10px 12px;border:1.5px solid var(--or);background:var(--orbg);font-size:14px}
   .best{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
   .best span{font-size:12px;font-weight:800;color:var(--mute)}.best b{font:400 32px/1 Anton}.best small{font-size:13px;color:var(--mute);min-width:0}
   .vsprev{margin:0;padding-top:12px;font-size:12px;color:var(--mute)}
@@ -132,7 +136,7 @@
   .pg-fic .fmodal{padding:0}.pg-fic .fmodal .mb{box-shadow:none;border:0;min-height:100%;padding:14px}
 }
 @media (prefers-reduced-motion:reduce){}
-@media (max-width:640px){.pg-fic .sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.pg-fic .sgrid,.pg-fic .sgrid.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1560px){.app:not(.solo) .pg-fic .half{grid-column:span 12}}
 @container (max-width:420px){.pg-fic .sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:340px){.pg-fic .scs .sct{text-align:left;flex-basis:100%}}

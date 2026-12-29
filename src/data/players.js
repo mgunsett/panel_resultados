@@ -15,6 +15,11 @@
 // panel en /sincronizacion → Jugadores. Con null, el jugador recibe el
 // resultado y el próximo partido de su club, pero no sus estadísticas.
 //
+// `role: 'DT'` es un director técnico: en vez de estadísticas propias
+// lleva las de su equipo desde `coachSince` (AAAA-MM-DD, el día que
+// asumió). Se corrige desde el panel en Editar → "Dirige desde"; vacío,
+// se usa la fecha que tenga API-Football.
+//
 // `landingUrl` es la web pública del jugador y `driveUrl` el link a su
 // carpeta de fotos en Google Drive (el de "Compartir" de la carpeta).
 // Alimentan los botones "Landing" y "Fotos" de los banners. Si falta
@@ -102,6 +107,20 @@ export const players = [
     photo: '/players/miguel_rondelli.webp',
     apiPlayerId: null,
     role: 'DT',
+    // Anunciado el 28 mar 2026; debutó el 4 abr contra Cusco FC.
+    coachSince: '2026-03-28',
+    landingUrl: 'https://miguelrondellidt.com/',
+  },
+  {
+    slug: 'ramiro_gonzalezsala',
+    name: 'Ramiro Gonzalez Sales',
+    clubId: 'atletico_tucuman_res',
+    photo: '/players/ramiro_gonzalezsala.webp',
+    apiPlayerId: null,
+    role: 'DT',
+    // Su landing dice "desde dic. 2025", sin el día.
+    coachSince: '2025-12-01',
+    landingUrl: 'https://ramirogonzalezdt.com/',
   },
   {
     slug: 'nicolas_silva',

@@ -1,5 +1,8 @@
 import { auth } from './firebase'
 import { panelUrl } from './panelUrl'
+import { normalizeName } from './names'
+
+export { normalizeName }
 
 // ─── API-FOOTBALL DESDE EL PANEL ─────────────────────────────────
 // El panel no conoce la API Key: le pide todo a la función de Netlify
@@ -30,18 +33,6 @@ export async function callApiFootball(action, params = {}, { method = 'GET' } = 
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || `Error ${res.status}`)
   return data
-}
-
-// Normaliza nombres para comparar "Rondelli" con "M. Rondelli" o
-// "Martínez" con "Martinez".
-export function normalizeName(name) {
-  return String(name || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 // Busca al jugador dentro del plantel que devuelve la API. Para que

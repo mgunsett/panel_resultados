@@ -108,6 +108,7 @@ function SyncRow({ club, res, now }) {
       ['Próximo', res.next || 'sin partido programado'],
       ['Estadísticas', res.stats],
       res.season && ['Temporada', res.season],
+      res.coach && ['DT', res.coach],
       res.seasonAdjusted?.length && ['Completado', res.seasonAdjusted.join(', ')],
     ].filter(Boolean)
     body = (
@@ -379,7 +380,7 @@ function useApi() {
 }
 
 function ClubIdCard({ club, picked, onPick }) {
-  const [q, setQ] = useState(club.name)
+  const [q, setQ] = useState(club.apiSearch || club.name)
   const s = useApi()
   return (
     <article className={`idc${picked ? ' done' : ''}`}>
@@ -389,14 +390,15 @@ function ClubIdCard({ club, picked, onPick }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar club en API-Football" />
         <button type="submit" className="btn o" disabled={s.loading}>{s.loading ? <span className="spin" /> : 'Buscar'}</button>
       </form>
+      {club.apiHint && <p className="hint">{club.apiHint}</p>}
       {s.error && <p className="hint cs-bad">{s.error}</p>}
       {s.data?.results && (
         <ul className="rl">
           {!s.data.results.length && <li><span className="hint">Sin resultados. Probá con otro nombre.</span></li>}
           {s.data.results.slice(0, 8).map((t, k) => (
-            <li key={t.id} className={k === 0 ? 'best' : ''}>
+            <li key={t.id} className={k === 0 && !club.apiHint ? 'best' : ''}>
               <span>{t.logo && <img src={t.logo} alt="" />}<b>{t.name}</b> <small>{t.country}{t.venue ? ` · ${t.venue}` : ''} · ID {t.id}</small></span>
-              <button type="button" className={`btn${k === 0 ? '' : ' o'}`} onClick={() => onPick(t.id)}>Es este</button>
+              <button type="button" className={`btn${k === 0 && !club.apiHint ? '' : ' o'}`} onClick={() => onPick(t.id)}>Es este</button>
             </li>
           ))}
         </ul>

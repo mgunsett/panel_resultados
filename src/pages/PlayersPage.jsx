@@ -7,7 +7,8 @@ import { matchesQuery } from '../components/home/PlayerSearch'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
 import { useDeletePlayer, DeletedPlayers } from '../components/players/DeletePlayer'
 import PersonalData from '../components/players/PersonalData'
-import { dash, fmtInt, num, per90, recentForm, resultOf, rivalLabel, shortDate, slotSource, slotView } from '../lib/profileData'
+import { CoachStrip } from '../components/players/CoachNumbers'
+import { currentCoach, dash, fmtInt, num, per90, recentForm, resultOf, rivalLabel, shortDate, slotSource, slotView } from '../lib/profileData'
 import { Face, Crest, Lupa, Loading } from '../components/d/bits'
 import '../styles/pages/players.css'
 
@@ -79,10 +80,12 @@ function Detail({ row, mates, onSelect, detailRef }) {
   const { player, club, stats, matches, status } = row
   const s = stats.season
   const year = s?.temporada || new Date().getFullYear()
+  const isDT = player.role === 'DT'
+  const coach = isDT ? currentCoach(stats, club) : null
   const edit = useEditPlayer(player)
   const del = useDeletePlayer(player, { onDeleted: () => navigate('/jugadores', { replace: true }) })
   const { landing, drive } = playerLinks(player)
-  const form = recentForm(stats, 5)
+  const form = isDT ? (coach?.partidos || []).slice(-5) : recentForm(stats, 5)
   const rated = form.filter((m) => num(m.rating) !== null)
   const avg = rated.length ? rated.reduce((a, m) => a + Number(m.rating), 0) / rated.length : null
   const cnt = (r) => form.filter((m) => resultOf(m) === r).length
@@ -112,10 +115,10 @@ function Detail({ row, mates, onSelect, detailRef }) {
       </article>
 
       <div className="sh2 rv">
-        <h2 className="t">Temporada {year}</h2>
-        {s?.updated_at && <span className="note" style={{ margin: 0 }}>API-Football · actualizado {new Date(s.updated_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
+        <h2 className="t">{isDT ? 'Con su equipo' : `Temporada ${year}`}</h2>
+        {(coach || s)?.updated_at && <span className="note" style={{ margin: 0 }}>API-Football · actualizado {new Date((coach || s).updated_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
       </div>
-      {player.apiPlayerId && s ? (
+      {coach ? <CoachStrip coach={coach} /> : !isDT && player.apiPlayerId && s ? (
         <div className="strip rv">
           {[
             ['Partidos', dash(s.partidos), num(s.titular) !== null ? `${s.titular} de titular` : ''],
@@ -129,7 +132,7 @@ function Detail({ row, mates, onSelect, detailRef }) {
       ) : (
         <div className="empty rv">
           {player.role === 'DT'
-            ? 'Los directores técnicos no tienen estadísticas de jugador. Sus partidos se cargan a mano.'
+            ? 'Todavía no hay números de este DT con su equipo. Se cargan en la sincronización, si el equipo tiene ID de API-Football.'
             : !player.apiPlayerId
               ? 'No tiene ID de API-Football, así que no se le sincronizan estadísticas. Buscalo en Sincronización → IDs de API-Football.'
               : 'Todavía no hay totales de la temporada. Se cargan solos en la próxima sincronización.'}
@@ -154,8 +157,8 @@ function Detail({ row, mates, onSelect, detailRef }) {
                   <div className="d"><span>{shortDate(m.fecha)}</span>{i === form.length - 1 && <span style={{ color: 'var(--or)' }}>Último</span>}</div>
                   <div className={`sc r-${r}`}><em>{r}</em><b>{m.gf}-{m.gc}</b></div>
                   <div className="rv2">{rivalLabel(m)}</div>
-                  <div className="rt"><span>Puntuación</span><b style={rating >= 7.5 ? { color: 'var(--or)' } : undefined}>{rating !== null ? rating.toFixed(1) : m.jugo === false ? 'No jugó' : 'S/D'}</b></div>
-                  <div className="bar"><i style={{ width: `${rating !== null ? Math.max(0, Math.min(100, ((rating - 5.5) / 3.5) * 100)) : 0}%` }} /></div>
+                  {!isDT && <div className="rt"><span>Puntuación</span><b style={rating >= 7.5 ? { color: 'var(--or)' } : undefined}>{rating !== null ? rating.toFixed(1) : m.jugo === false ? 'No jugó' : 'S/D'}</b></div>}
+                  {!isDT && <div className="bar"><i style={{ width: `${rating !== null ? Math.max(0, Math.min(100, ((rating - 5.5) / 3.5) * 100)) : 0}%` }} /></div>}
                 </div>
               )
             })}
