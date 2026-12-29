@@ -51,7 +51,8 @@ export default withCors(async (req) => {
       }
 
       case 'teams': {
-        const q = (params.get('q') || '').trim()
+        // La API sólo acepta letras y números sin tildes en la búsqueda.
+        const q = (params.get('q') || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
         if (q.length < 3) return json(400, { error: 'Escribí al menos 3 letras.' })
         const res = await api.get('/teams', { search: q })
         return json(200, {

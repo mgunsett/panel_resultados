@@ -6,6 +6,7 @@
 // `apiTeamId` es el ID del equipo en API-Football. Se busca desde el
 // panel en /sincronizacion → Clubes. Con null, el club no se sincroniza
 // y se sigue cargando a mano como siempre.
+// `apiSearch` y `apiHint` (opcionales): qué buscar y qué elegir ahí.
 
 export const clubs = [
   {
@@ -135,6 +136,20 @@ export const clubs = [
     // Falta el escudo en public/clubs/: mientras tanto se ven las iniciales.
     crest: '/clubs/escudo_velez.webp',
     apiTeamId: 438,
+  },
+  {
+    // Es la Reserva, no la Primera: en API-Football son dos equipos con
+    // IDs distintos. Con el de Primera, la landing de Ramiro mostraría
+    // partidos que no dirigió.
+    id: 'atletico_tucuman_res',
+    name: 'Atlético Tucumán (Reserva)',
+    country: 'Argentina',
+    competition: 'Torneo de Reserva',
+    stadium: '',
+    crest: '/clubs/escudo_atltucuman.webp',
+    apiTeamId: null,
+    apiSearch: 'Atletico Tucuman',
+    apiHint: 'Elegí el que diga «Res.» o «Reserve», no el de Primera.',
   }
 ]
 

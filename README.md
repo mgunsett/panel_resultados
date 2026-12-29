@@ -27,4 +27,12 @@ el `index.html` de la web.
 Vite + React 18 · Chakra UI · Framer Motion · react-router-dom · Firebase SDK
 Gestor de paquetes: **pnpm** (no npm — no hay `package-lock.json` a propósito).
 
+## Directores técnicos
 
+Los que tienen `role: 'DT'` no llevan estadísticas de jugador sino las de su
+equipo desde que asumieron (PJ, G, E, P, goles, vallas invictas y % de puntos).
+La sincronización las calcula con los partidos oficiales del equipo y las guarda
+en `players/{slug}/stats/coach`, que también lee la landing del DT. La fecha es
+`coachSince` y se corrige en Editar → «Dirige desde»; vacía, se usa la de
+API-Football. El equipo sale de su club: una reserva es un club aparte en
+`clubs.js`, con su propio ID. Código: `netlify/lib/coach.js`.

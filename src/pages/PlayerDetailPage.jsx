@@ -10,11 +10,12 @@ import { playerStatus, nextMatchLabel, scoreline } from '../lib/homeData'
 import { SEASON_COLUMNS, PER90_COLUMNS, MATCH_COLUMNS, cellValue } from '../lib/statsSchema'
 import { availableSeasons } from '../lib/playerStats'
 import { exportFileName } from '../lib/exporters'
-import { currentYear, dash, fillSeason, fmtInt, lastMatchOf, num, per90, resultOf, seasonFeed, seasonMatches, shortDate, slotSource } from '../lib/profileData'
+import { currentCoach, currentYear, dash, fillSeason, fmtInt, lastMatchOf, num, per90, resultOf, seasonFeed, seasonMatches, shortDate, slotSource } from '../lib/profileData'
 import NotFoundNotice from '../components/ui/NotFoundNotice'
 import { useEditPlayer } from '../components/players/EditPlayerDrawer'
 import { useDeletePlayer } from '../components/players/DeletePlayer'
 import PersonalData from '../components/players/PersonalData'
+import CoachBoard, { COACH_MATCH_COLUMNS, COACH_TOTAL_COLUMNS } from '../components/players/CoachNumbers'
 import { useRoster } from '../lib/rosterStore'
 import { useAuth } from '../lib/auth'
 import MatchEditor from '../components/match/MatchEditor'
@@ -398,6 +399,7 @@ export default function PlayerDetailPage() {
   const prev = stats.seasons[year - 1]
   const hasStats = Boolean(player.apiPlayerId)
   const isDT = player.role === 'DT'
+  const coach = isDT ? currentCoach(stats, club) : null
   const { landing, drive } = playerLinks(player)
   const mates = players.filter((p) => p.clubId && p.clubId === player.clubId && p.slug !== player.slug)
   const seasonYears = Object.keys(stats.seasons).map(Number).sort((a, b) => a - b)
@@ -452,7 +454,9 @@ export default function PlayerDetailPage() {
                   : hasStats ? <button type="button" className="btn o" onClick={() => navigate(`/estadisticas?club=${player.clubId || ''}`)}>Comparar</button>
                     : <button type="button" className="btn o" onClick={() => edit.open()}>Editar</button>}
                 {hasStats ? <ExportMenu name={exportFileName(player.slug, year)} sheets={exportSheets} isDisabled={statsLoading} label="Exportar" h="44px" w="100%" />
-                  : !readOnly && <button type="button" className="btn o" onClick={() => navigate('/sincronizacion')}>Buscar ID</button>}
+                  : isDT ? coach && <ExportMenu name={exportFileName(player.slug, 'equipo')} label="Exportar" h="44px" w="100%"
+                    sheets={[{ sheet: 'Partidos', columns: COACH_MATCH_COLUMNS, rows: [...coach.partidos].reverse() }, { sheet: 'Totales', columns: COACH_TOTAL_COLUMNS, rows: [{ nombre: 'Total', ...coach }, ...coach.competiciones] }]} />
+                    : !readOnly && <button type="button" className="btn o" onClick={() => navigate('/sincronizacion')}>Buscar ID</button>}
               </div>
               {!readOnly && hasStats && <button type="button" className="btn o" onClick={() => edit.open()} style={{ justifyContent: 'space-between' }}>Editar datos del jugador <span>✎</span></button>}
               {!readOnly && <button type="button" className="btn d" onClick={del.open}>Borrar jugador <span>×</span></button>}
@@ -481,18 +485,20 @@ export default function PlayerDetailPage() {
 
         <div>
           <div className="bar0">
-            <h2 className="t">Temporada {year}</h2>
-            {years.length > 1 && (
+            <h2 className="t">{isDT ? 'Con su equipo' : `Temporada ${year}`}</h2>
+            {!isDT && years.length > 1 && (
               <div className="yseg" role="group" aria-label="Temporada">
                 {years.slice(0, 3).map((y) => <button type="button" key={y} aria-pressed={y === year} onClick={() => setPickedYear(y)}>{y}</button>)}
               </div>
             )}
           </div>
-          {!hasStats ? (
+          {isDT ? (
+            statsLoading ? <div className="loading"><div style={{ display: 'grid', justifyItems: 'center' }}><i />Cargando números…</div></div>
+              : <CoachBoard coach={coach} club={club} since={player.coachSince} readOnly={readOnly} onEditDate={() => edit.open('coachSince')} onSynced={reloadStats} />
+          ) : !hasStats ? (
             <div className="empty">
               {readOnly ? 'Todavía no hay estadísticas cargadas para este perfil.'
-                : isDT ? 'Los directores técnicos no tienen estadísticas de jugador. Sus partidos se cargan en «Cargar resultado».'
-                  : 'Este jugador no tiene ID de API-Football, así que no se le sincronizan estadísticas. Buscalo en Sincronización → IDs de API-Football.'}
+                : 'Este jugador no tiene ID de API-Football, así que no se le sincronizan estadísticas. Buscalo en Sincronización → IDs de API-Football.'}
             </div>
           ) : statsLoading ? <div className="loading"><div style={{ display: 'grid', justifyItems: 'center' }}><i />Cargando estadísticas…</div></div> : !season ? (
             <div className="empty">Todavía no hay totales de {year}. Se cargan solos en la próxima sincronización.</div>

@@ -36,6 +36,7 @@ export function formFromPlayer(player) {
     photo: txt(player?.photo),
     landingUrl: txt(player?.landingUrl),
     driveUrl: txt(player?.driveUrl),
+    coachSince: txt(player?.coachSince),
     profile,
   }
 }
@@ -50,11 +51,17 @@ export function checkUrl(v, re, okMsg) {
 export const LANDING_RE = /^https:\/\/[^\s/.]+\.[^\s]+/
 export const DRIVE_RE = /^https:\/\/drive\.google\.com\//
 
+// Hoy en hora local, AAAA-MM-DD.
+export const today = () => new Date().toLocaleDateString('sv')
+
 export function validate(form) {
   const errors = {}
   if (!form.name.trim()) errors.name = 'Falta el nombre.'
   else if (form.name.trim().length > 80) errors.name = 'Máximo 80 caracteres.'
   if (form.apiPlayerId && !/^\d{1,9}$/.test(form.apiPlayerId)) errors.apiPlayerId = 'Solo números.'
+  if (form.role === 'DT' && form.coachSince && (!/^\d{4}-\d{2}-\d{2}$/.test(form.coachSince) || form.coachSince < '1990-01-01' || form.coachSince > today())) {
+    errors.coachSince = 'Tiene que ser una fecha hasta hoy.'
+  }
   if (checkUrl(form.landingUrl, LANDING_RE).bad) errors.landingUrl = 'El link de la landing no es válido.'
   if (checkUrl(form.driveUrl, DRIVE_RE).bad) errors.driveUrl = 'El link de fotos tiene que ser de drive.google.com.'
   return errors
@@ -73,6 +80,7 @@ function clean(form) {
     photo: s(form.photo, 1000),
     landingUrl: s(form.landingUrl, 500),
     driveUrl: s(form.driveUrl, 500),
+    coachSince: s(form.coachSince, 10),
     profile,
   }
 }
